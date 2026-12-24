@@ -1,0 +1,8 @@
+build/
+*.tar.gz
+*.rej
+*.orig
+BACKPORT-REPORT.md
+BUILD-READINESS.md
+__pycache__/
+*.pyc

@@ -1,0 +1,52 @@
+name: Build WTA301 ImmortalWrt v25.12.2 + NSS (6.12 backport)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3 python3-setuptools \
+            rsync unzip zlib1g-dev file wget ccache quilt
+
+      - name: Prepare 6.12 tree + NSS backport
+        run: bash scripts/prepare.sh
+
+      - name: Show backport report
+        run: cat BACKPORT-REPORT.md
+
+      - name: Build firmware
+        run: |
+          cd build/immortalwrt
+          make -j$(nproc) || make -j1 V=s
+
+      - name: Static verification
+        run: |
+          IMG=$(find build/immortalwrt/bin/targets/qualcommax/ipq50xx \
+                  -name '*wta301*sysupgrade.bin' | head -n 1)
+          echo "IMG=$IMG"
+          [ -n "$IMG" ] || { echo "No WTA301 sysupgrade image produced"; exit 1; }
+          bash scripts/verify-image.sh "$IMG"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wta301-immortalwrt-nss
+          path: |
+            build/immortalwrt/bin/targets/qualcommax/ipq50xx/*wta301*
+            BACKPORT-REPORT.md
+            BUILD-READINESS.md
