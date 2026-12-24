@@ -98,25 +98,18 @@ Signed-off-by: Vadim Deiss <letechnarb@gmail.com>
  
  	/*
  	 * Unmask the line while NAPI is still disabled: an event left pending
-@@ -4866,12 +4866,15 @@
- 	struct dma_edesc *tbs_desc = NULL;
- 	struct dma_desc *desc, *first;
+@@ -4868,2 +4868,3 @@
  	struct stmmac_tx_queue *tx_q;
 +	const struct qca_dwmac_dp_owner *owner;
  	bool has_vlan, set_ic;
- 	int entry, first_tx;
- 	dma_addr_t des;
- 	u32 tx_coal, sdu_len;
- 
+@@ -4872,3 +4873,5 @@
+ 	
 -	if (unlikely(READ_ONCE(priv->dp_owner)))
 -		return priv->dp_owner->xmit(skb, priv->dp_ctx);
 +	/* pairs with the smp_store_release() in qca_dwmac_dp_claim() */
 +	owner = smp_load_acquire(&priv->dp_owner);
 +	if (unlikely(owner))
 +		return owner->xmit(skb, priv->dp_ctx);
- 
- 	tx_q = &priv->dma_conf.tx_queue[queue];
- 	txq_stats = &priv->xstats.txq_stats[queue];
 @@ -7966,6 +7997,7 @@ int stmmac_dvr_probe(struct device *devi
  		u64_stats_init(&priv->xstats.txq_stats[i].q_syncp);
  		u64_stats_init(&priv->xstats.txq_stats[i].napi_syncp);
