@@ -17,11 +17,10 @@ REPORT=${REPORT:-BACKPORT-REPORT.md}
 
 # WTA301 is IPQ5018 + RTL8367S (dsa topology with rtl8365mb-8021q tagger).
 # These are the exact filenames in c3po-tag-8021q relevant to that path.
+# Base 6.12 patches (0723/0842/0951/0954 equivalents: 0920-0926) are vendored
+# in patches/kernel-6.12/ and do not need the 6.18 backport list.
+# Only the NSS-specific 6.18 patches remain below.
 PATCHES=(
-  0723-clk-qcom-gcc-ipq5018-fix-uniphy-soft-reset-issue.patch
-  0842-arm64-dts-qcom-ipq5018-add-uniphy-node.patch
-  0951-net-pcs-Enable-for-QCA-UNIPHY-PCS-driver.patch
-  0954-net-stmmac-Introduce-Qualcomm-IPQ5018-DWMAC-driver.patch
   0956-net-stmmac-add-a-data-plane-claim-API-for-the-NSS-firmware.patch
   0957-net-stmmac-expose-DMA-status-and-an-RX-poll-kick-for-the-NSS-owner.patch
   0958-net-stmmac-let-the-NSS-owner-restore-the-firmware-descriptor-rings.patch
