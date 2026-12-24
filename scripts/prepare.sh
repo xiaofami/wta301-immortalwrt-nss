@@ -32,12 +32,16 @@ log "3/10 board 6.12 drivers, patches, config-default"
 # (dwmac-ipq5018, 6.12-fixed pcs-qca-uniphy, realtek DSA split, WTA301 DTS)
 cp -a "$ROOT/files/." "$QCOM/files/"
 
-# fwnode-PCS framework (737-01..07): provides linux/pcs/pcs-provider.h and the
-# phylink hooks the 6.18-era pcs-qca-uniphy driver needs; taken from
-# OpenWrt v25.12.6 where the same combination is build-proven on 6.12.
-mkdir -p "$TREE/target/linux/generic/pending-6.12"
-for p in "$ROOT"/patches/generic-6.12/*.patch; do
+# fwnode-PCS framework + phylink enhancements (737-01..07, 704, 650-653/702):
+# provides linux/pcs/pcs-provider.h and the phylink hooks the 6.18-era
+# pcs-qca-uniphy driver needs; taken from OpenWrt v25.12.6 where the same
+# combination is build-proven on 6.12. ImmortalWrt v25.12.2 lacks these.
+mkdir -p "$TREE/target/linux/generic/pending-6.12" "$TREE/target/linux/generic/backport-6.12"
+for p in "$ROOT"/patches/generic-pending-6.12/*.patch; do
     [ -f "$p" ] && cp -f "$p" "$TREE/target/linux/generic/pending-6.12/"
+done
+for p in "$ROOT"/patches/generic-backport-6.12/*.patch; do
+    [ -f "$p" ] && cp -f "$p" "$TREE/target/linux/generic/backport-6.12/"
 done
 
 # 6.12 base patches (0920-0926, WTA301 mainline DWMAC + UNIPHY PCS)
