@@ -58,13 +58,37 @@ out "- Baseline: ImmortalWrt v25.12.2 (Linux 6.12)"
 out "- Source: kuncy7/openwrt-nss-edma @ c3po-tag-8021q (validated on Linux 6.18)"
 out "- Prepared kernel source for dry-run: ${KSRC:-NOT FOUND (run make target/linux/prepare first)}"
 out ""
+
+# --- Sequential simulation: replay the NSS patch series on a copy of the real
+# prepared 6.12 kernel tree, so every CONFLICT shows up in one CI round
+# instead of being discovered one per build. ---
+SIM=""
+SIMRESULT="none"
+if [ -n "${KSRC:-}" ]; then
+    SIM=$(mktemp -d /tmp/nss-sim.XXXXXX)
+    # KSRC has already had ALL 6.12 patches applied by make target/linux/prepare,
+    # including our 0920-0926 base. The simulation therefore only replays the
+    # NSS series on top of that state.
+    touchlist=$(cat "$ROOT"/patches/kernel-6.12/09[5-9]*.patch 2>/dev/null \
+        | grep '^--- a/' | sed 's|^--- a/||' | sort -u)
+    while IFS= read -r f; do
+        [ -f "$KSRC/$f" ] || continue
+        mkdir -p "$SIM/$(dirname "$f")"
+        cp "$KSRC/$f" "$SIM/$f"
+    done <<< "$touchlist"
+fi
+
 out "> ⚠️ **This is a mechanical extraction + dry-run report, NOT a build or boot verification.**
 > Any row marked CONFLICT or NOT-CHECKED requires manual 6.12 adaptation before
 > the image can compile. Do not flash an image until a clean build succeeds."
 out ""
+if [ -n "$SIM" ]; then
+    out "> Sequential simulation tree: $SIM (base 0920-0926 replayed, then each NSS patch applied in order; a CONFLICT does not block later rows but they may depend on it)."
+fi
+out ""
 out "## Kernel patches"
 out ""
-out "| Patch | Action | Dry-run on 6.12 |"
+out "| Patch | Action | Sequential sim on 6.12 |"
 out "|---|---|---|"
 
 for p in "${PATCHES[@]}"; do
@@ -84,9 +108,10 @@ for p in "${PATCHES[@]}"; do
         cp -f "$src" "$dst"
         status="copied (6.18 original)"
     fi
-    if [ -n "${KSRC:-}" ]; then
-        if (cd "$KSRC" && patch --dry-run --silent -p1 -F 3 < "$dst") >/dev/null 2>&1; then
+    if [ -n "$SIM" ]; then
+        if (cd "$SIM" && patch -p1 -F 3 --silent --dry-run < "$dst") >/dev/null 2>&1; then
             dry="OK"
+            (cd "$SIM" && patch -p1 -F 3 --silent < "$dst") >/dev/null 2>&1 || true
         else
             dry="**CONFLICT** (needs 6.12 rebase)"
         fi
