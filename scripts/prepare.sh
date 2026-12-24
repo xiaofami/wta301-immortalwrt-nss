@@ -70,7 +70,7 @@ cp -f "$ROOT/config/hero-2512.config" "$TREE/.config"
 cat "$ROOT/config/fragment.nss" >> "$TREE/.config"
 
 log "7/10 feeds update + install"
-(cd "$TREE" && ./scripts/feeds update -i && ./scripts/feeds install -a)
+(cd "$TREE" && ./scripts/feeds update -a && ./scripts/feeds install -a)
 
 log "8/10 prepare 6.12 kernel source and place NSS DTS"
 (cd "$TREE" && make target/linux/prepare) || true

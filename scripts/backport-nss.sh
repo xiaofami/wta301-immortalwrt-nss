@@ -11,6 +11,7 @@ set -uo pipefail
 
 TREE=${1:?usage: backport-nss.sh <immortalwrt-tree> <kuncy7-tree>}
 KUNCY=${2:?usage: backport-nss.sh <immortalwrt-tree> <kuncy7-tree>}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
 KPATCH=$KUNCY/target/linux/qualcommax/patches-6.18
 TPATCH=$TREE/target/linux/qualcommax/patches-6.12
 REPORT=${REPORT:-BACKPORT-REPORT.md}
@@ -68,16 +69,20 @@ out "|---|---|---|"
 
 for p in "${PATCHES[@]}"; do
     src="$KPATCH/$p"
+    localp="$ROOT/patches/kernel-6.12/$p"
     dst="$TPATCH/$p"
-    if [ ! -f "$src" ]; then
+    if [ -f "$localp" ]; then
+        # 6.12-adapted patch vendored in this repo wins over the 6.18 original
+        cp -f "$localp" "$dst"
+        status="local 6.12 adaptation"
+    elif [ ! -f "$src" ]; then
         out "| \`$p\` | MISSING IN UPSTREAM 6.18 TREE | - |"
         continue
-    fi
-    if [ -f "$dst" ] && cmp -s "$src" "$dst"; then
+    elif [ -f "$dst" ] && cmp -s "$src" "$dst"; then
         status="already present"
     else
         cp -f "$src" "$dst"
-        status="copied"
+        status="copied (6.18 original)"
     fi
     if [ -n "${KSRC:-}" ]; then
         if (cd "$KSRC" && patch --dry-run --silent -p1 -F 3 < "$dst") >/dev/null 2>&1; then
