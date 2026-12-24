@@ -3,8 +3,10 @@
 > **目标**：为 TP-Link WTA301（IPQ5018 + QCN6122 + RTL8367S，256 MiB RAM / 128 MiB NAND）
 > 构建基于 **ImmortalWrt 官方最新稳定版 `v25.12.2`（Linux 6.12）**、且能驱动 **Qualcomm NSS 硬件卸载**的固件工程。
 >
-> ⚠️ **当前状态：工程骨架与板级文件已就绪，6.12 NSS 回移尚未实编译 / 实机验证。**
-> 请勿直接刷入编译产物；先按 `BASELINE.md` 完成编译验证与真机测试。
+> ⚠️ **当前状态：工程骨架与板级文件已就绪；NSS 回移正在云端逐轮验证。**
+> `0956`/`0957`/`0958`/`0958a×2`/`0958b` 已在 CI 上真实应用成功，`0958c` 拆分修正版待验证，
+> `0958d/e`、`0959a/b`、`096x` 与 NSS 用户态包编译还在后面。
+> 每轮细节见 **`BUILD-LOG.md`**；请勿直接刷入编译产物，先按 `BASELINE.md` 完成编译验证与真机测试。
 
 ## 为什么是「6.12 回移」
 
@@ -53,6 +55,10 @@
 
 把本目录推到自己的公开 GitHub 仓库 → `Actions → Build WTA301 ImmortalWrt v25.12.2 + NSS (6.12 backport) → Run workflow`。
 产物在 Artifacts：`*wta301*sysupgrade.bin` + `BACKPORT-REPORT.md`。
+
+**回家继续**：先读 `BUILD-LOG.md`（迭代日志 + rebase 方法 + 下一关预判），再按它的清单走。
+本机直连 GitHub 被限速时，用 `gh run download <run-id>` 只拉最终产物；完整日志用
+`gh run view <run-id> --log > run.log`。
 
 ### 2. 本地准备与编译
 

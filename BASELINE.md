@@ -25,15 +25,19 @@
 
 其他保持 HeRockOne 6.12 已验证值：`nand-ecc-strength = 8 / step-size 512`、SGMII 1G、`qcom,ath11k-fw-memory-mode = <2>`、`coherent_pool=2M`、`kernel@4880000` 长度 `0x740000`。
 
-## 验证状态（诚实标注）
+## 验证状态（诚实标注，随 CI 更新）
 
 | 项目 | 状态 |
 |---|---|
 | 板级 DTS / 分区 / MAC / caldata / BDF | ✅ 基于真机已验证工程，BDF 从用户 r1 ART 重新生成并校验容器 |
-| `feeds.conf` 与 `.config` 符号 | 🟨 静态整理，**首次 `make defconfig` 需核对所有 `CONFIG_PACKAGE_*` 未被静默丢弃** |
-| 6.18 → 6.12 内核补丁回移 | ❌ **未做人工逐 hunk 适配，未编译验证** |
-| `kuncy7/nss-packages` 在 6.12 上编译 | ❌ **未验证**（feed 面向 6.18 开发） |
-| `rtl8365mb-8021q` tagger 在 v25.12.2 是否存在 | ❌ **未验证**（需检查 6.12 generic patches） |
+| 6.12 基座补丁 `0920-0926`（uniphy/dwmac/realtek DSA） | ✅ CI 上全部成功应用（R2-R5 连续四轮通过） |
+| feeds 注册（LuCI/packages + kuncy7 nss feed） | ✅ `feeds update -a` 修复后，`qca-nss-drv`/`ecm`/`clients`/`firmware`/`userspace`/`sqm` 全部注册 |
+| NSS 内核补丁 `0956` `0957` `0958` `0958a-dwmac1000` `0958a-refuse` `0958b` | ✅ CI 上真实应用成功 |
+| `0958c`（dp_link_lock 序列化） | 🟡 6.12 拆分修正版已入库，本地模拟 7/7 hunk 通过，待 CI 验证 |
+| `0958d`（netdev stats）`0958e`（RX buffers） | 🟨 `0958e` 模拟 OK；`0958d` 待验证 |
+| `0959a/b`（tag_8021q）`096x`（ECM/clients） | ❌ 模拟 CONFLICT，待逐个 rebase |
+| `kuncy7/nss-packages` 在 6.12 上编译 | ❌ **未验证**（feed 面向 6.18 开发，`0000-treewide-build-only-for-Linux-6.18-and-7.3.patch` 需重写） |
+| `rtl8365mb-8021q` tagger 在 v25.12.2 是否存在 | ❌ **未验证** |
 | `GCC_UBI0_*_CLK` 时钟符号是否存在于 6.12 gcc-ipq5018.h | ❌ **未验证** |
 | 真机启动 / NSS ECM 卸载 / Wi-Fi 卸载 | ❌ **未验证** |
 
