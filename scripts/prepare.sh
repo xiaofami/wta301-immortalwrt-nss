@@ -25,8 +25,20 @@ log "2/10 feeds (ImmortalWrt + kuncy7 IPQ5018 NSS feed)"
 cp -f "$ROOT/feeds.conf.default" "$TREE/feeds.conf.default"
 
 log "3/10 board 6.12 drivers, patches, config-default"
-# 6.12 kernel driver overlay: dwmac-ipq5018, pcs-qca-uniphy, realtek DSA split
+# kuncy7 files overlay first (nf_conntrack_dscpremark_ext.c/.h, 6.18 pcs-qca-uniphy, ...)
+[ -d "$KUNCY/target/linux/qualcommax/files" ] && \
+    cp -a "$KUNCY/target/linux/qualcommax/files/." "$QCOM/files/"
+# ...then our 6.12-adapted board drivers take precedence
+# (dwmac-ipq5018, 6.12-fixed pcs-qca-uniphy, realtek DSA split, WTA301 DTS)
 cp -a "$ROOT/files/." "$QCOM/files/"
+
+# fwnode-PCS framework (737-01..07): provides linux/pcs/pcs-provider.h and the
+# phylink hooks the 6.18-era pcs-qca-uniphy driver needs; taken from
+# OpenWrt v25.12.6 where the same combination is build-proven on 6.12.
+mkdir -p "$TREE/target/linux/generic/pending-6.12"
+for p in "$ROOT"/patches/generic-6.12/*.patch; do
+    [ -f "$p" ] && cp -f "$p" "$TREE/target/linux/generic/pending-6.12/"
+done
 
 # 6.12 base patches (0920-0926, WTA301 mainline DWMAC + UNIPHY PCS)
 mkdir -p "$QCOM/patches-6.12"
