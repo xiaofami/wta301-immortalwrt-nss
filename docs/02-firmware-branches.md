@@ -178,6 +178,33 @@ QCN9000 PCIe 开启、switch-reset GPIO27、WPS/Reset 23/24、无 mesh LED 19、
 - 1.0.12 的 `MP02.1` 也不是实机板型：双 QCN6122 都 ok、userpd3、dp1+dp2、macmode 0x0f、WPS34/LED30；
   它只是旧分析报告误当作“实机 A 套”的节点。
 
+### 5.3 全部 DTB 硬件配置速查（5 种）
+
+从 4 个官方包 + 1.0.12 备份里共能解出 5 个**互不相同**的 DTB（MP03.3 在两组里完全相同）。它们代表固件覆盖的
+板级硬件配置，不等于零售型号数；具体市售硬件批次/料号无法仅凭这些包给出完整总数。三台实机只验证了
+`A-MP03.1` 这一种。
+
+- **`A-MP03.1`**（1.0.12/1.0.18；三台实机）：wifi 0x10 + 单 QCN6122 0x50；单 dp；switch-reset GPIO29；
+  macmode 0x0c；PHY reset GPIO39；4 个 PHY 节点；WPS31/Reset32/LED19。
+- **`A-MP02.1`**（1.0.12/1.0.18）：双 QCN6122（wifi1 0x90 + wifi2 0x50 均 ok，userpd3）；dp1+dp2；
+  macmode 0x0f；无 rtl-instace；PHY reset GPIO26；仅 1 个 PHY 节点；WPS34/LED30。
+- **`A-MP03.3`**（全部固件）：QCN6122 0x60 + QCN9000（wifi3@f00000 ok，PCIe）；userpd1/2；dp1+dp2；
+  macmode 0x0f；q6 region 0x3000000；有 qcn9000 PCIe 预留。
+- **`B-MP03.1`**（1.0.10/2.0.2/2.1.2）：QCN6122 wifi1 disabled；QCN9000 wifi3 ok；wifi board_id 0x24；
+  userpd1；单 dp；switch-reset GPIO27；macmode 0x0c；PHY reset GPIO39；4 个 PHY 节点；WPS23/Reset24；
+  无 q6_mem_regions。
+- **`B-MP02.1`**（1.0.10/2.0.2/2.1.2）：wifi 0x10 + 单 QCN6122 0x50；userpd1/2；单 dp；switch-reset GPIO26；
+  macmode 0x0c；无 PHY reset；仅 1 个 PHY 节点；WPS17/Reset20/LED19；q6 region 0x3400000。
+
+注意：
+
+- 这些配置描述的是 DTB 里的硬件连接/使能（无线组合、GMAC 数、交换复位脚、PHY 节点、按键等），
+  不能单凭一个属性就下结论“某种零售硬件一定存在/不存在”，但足以说明 **WTA301 不是单一硬件**。
+- `oem.xml`/`custom_model.xml` 中的 `WTA301scv1`、`WTA301v1`、`wta301e3tyv1`、`wta301e3tymesh3v1`、`wta301shv1`
+  是运营商/项目定制与软件分支，**不是硬件型号**；`cpuModel=IPQ0509` 在全部包里都写同样值，也不能用来区分硬件。
+- 社区常说的“1.1 单/双屏蔽罩、IPQ0509/IPQ0518”等属于硬件批次/版本传闻；本档案能证实的是上述 5 种 DTB 配置
+  以及三台实机属于 `A-MP03.1`（IPQ5018 + 单 QCN6122 + RTL8367S + 单 GMAC）。
+
 ## 6. 1.0.18 专题
 
 ### 6.1 与 1.0.12 的主要差异
