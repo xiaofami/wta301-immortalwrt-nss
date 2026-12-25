@@ -1,7 +1,0 @@
-// Use when v25.12.2's ipq5018.dtsi has `reserved-memory` but no `nss_region`.
-&{/reserved-memory} {
-	nss_region: nss@40000000 {
-		reg = <0x0 0x40000000 0x0 0x800000>;
-		no-map;
-	};
-};

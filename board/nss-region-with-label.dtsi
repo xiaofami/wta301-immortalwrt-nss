@@ -1,6 +1,0 @@
-// Use when v25.12.2's ipq5018.dtsi already declares `nss_region`.
-// 8 MiB carveout for the IPQ5018 single UBI32 core on a 256 MiB board.
-&nss_region {
-	reg = <0x0 0x40000000 0x0 0x800000>;
-	no-map;
-};
