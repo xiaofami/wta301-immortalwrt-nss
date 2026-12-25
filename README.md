@@ -27,6 +27,7 @@
 | [`docs/07-evidence-index.md`](docs/07-evidence-index.md) | 证据等级、复现命令、校验值、原始材料索引、未验证项 |
 | [`docs/08-faq-and-checklist.md`](docs/08-faq-and-checklist.md) | FAQ、刷机前/后检查清单、故障排查、风险矩阵、术语表 |
 | [`docs/09-appendix-data.md`](docs/09-appendix-data.md) | 附录：槽头 hexdump、DTB 差异、插件/模块清单、OEM 字段、文件差异统计 |
+| [`docs/10-stable-1012-plan.md`](docs/10-stable-1012-plan.md) | 基于现有 1.0.12 的稳定使用方案：只改 overlay、风险对比、可选储备镜像 |
 
 配套目录：
 
