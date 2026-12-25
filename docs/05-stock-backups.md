@@ -133,8 +133,22 @@ mtd13 头 +0x90 = 6a77… (mtd9)       头 +0xa0 = md5(mtd10 ‖ mtd11)
   `nand write`，禁止 `dd of=/dev/mtd*`。
 - 备份完整性由每台 `MANIFEST.md5` 约束；研究中构建前都核对过 mtd4/5/6/9/10/11 的 md5（三台一致）。
 
-## 7. 未验证 / 局限
+## 7. ART 与 factory_info（脱敏说明）
+
+- **mtd2 ART**（128 KiB）：r1 的 mtd2 解包后得到 512 KiB 的 `virtual_art.bin`（通过 `gzip → tar` 读取）。
+  校准数据布局与实机单 QCN6122 一致：
+  - IPQ5018 的 caldata 位于偏移 `0x1000`（有数据）；
+  - QCN6122_1 的 caldata 位于偏移 `157696`（0x26800，有数据）；
+  - QCN6122_2 的 caldata 位于偏移 `311296`（0x4C000，全 0，无第二颗芯片）。
+  三台 ART 各自独立，含各自校准值，不能互刷。`factory_info`（mtd1）结构与设备 MAC/SN/PN/证书/私钥相关，
+  不在公开文档展开内容；只需知道它与 mtd2 一样是逐台唯一、必须原样保留。
+- **BDF 与 ART 的关系**：rootfs 只带板级 BDF 模板；运行期 `read_caldata_to_fs.sh`/无线驱动按 DTB 的
+  `qcom,bdf-addr` 等从本机 ART 读取校准。刷改 rootfs 不会改 ART；做 OpenWrt 等其他系统时需按本机 ART 重新生成
+  BDF（旧 ImmortalWrt 路线因 BDF/驱动不匹配而报废，见 `06-immortalwrt-postmortem.md`）。
+
+## 8. 未验证 / 局限
 
 - 未读取 NAND 物理坏块表/ECC 状态；未分析 `mtd0` 中除 32 位 U-Boot 段以外的其他 ELF/数据段。
 - `mtd7` rootfs_data 的 UBI 内容含用户配置，未在公开文档中解密/展开。
 - 未把三台完整备份打成公开压缩包；原始备份只在私有存储中。
+- ART/ factory_info 的字段语义只做了必要识别，未逐一逆向其二进制格式。

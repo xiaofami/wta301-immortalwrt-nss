@@ -54,7 +54,43 @@
   `wta301data`），补丁此前被 `prepare.sh` 漏装，导致 overlay 每次重启异常/重置失败；build12 已重新编译并修复；
 - `scripts/verify-image.sh` 静态校验 PASS（NSS 模块/固件/BDF/init、分区尺寸、双 FIT config 等）。
 
-### 2.4 未完成的关键能力（最终导致作废）
+### 2.4 补丁与产物细节（build11/build12）
+
+```text
+内核补丁（target/linux/qualcommax/patches-6.12/）：
+  0920–0926  IPQ5018 UNIPHY / DWMAC / stmmac 基础回移
+  0958a/c/e  stmmac 占用、串行化、RX 缓冲释放适配
+  0960       qca-nss-ecm CORE（重写 net/ipv6/route.c 的 5 个 hunks）
+  0963       qca-nss-ecm netfilter DSCPREMARK（使 xt_DSCP 依赖 nf_conntrack）
+  另拷 6.18 原补丁：0956 0957 0958 0958a-keep-PAUSE 0958b 0958d
+                    0959a 0959b 0961 0966 0966a 0969（有 fuzz 但可编译）
+
+内核包：qca-dwmac-nss / qca-dsa-nss / rtl8367s-nss / qca8337-nss / nss-tools
+NSS feed 覆盖：
+  qca-nss-drv/0990-nss_core-allow-linux-6.12-skb-recycle-guard.patch
+  qca-nss-clients/0990-timer-container-of-from-timer.patch
+```
+
+```text
+build11：修复 scv1 DTS（UART 20/21、按键 32/31、LED 19、复位 29/39），
+        FIT 默认 config@mp03.1 + config@mp02.1，rootfs 瘦身 252→224 包；
+        sysupgrade sha256 40f9686c…，initramfs sha256 43256aab…（未修 fstools 漏补丁）。
+
+build12：prepare.sh 补上 fstools/0001-fstools-honor-fstools_overlay_name.patch，
+        重编 fstools，修复 overlay 卷 wta301data 重启清空/ factoryreset；
+        sysupgrade 16,077,083 B，sha256 c2fba8033c74c19dba793b5cef17c854a610a9281a8180e278a55493e43959a1，
+                  md5 7089016bed46b94c7c624b639378477e；
+        initramfs 15,811,584 B，sha256 038468e46fe2dcce7884e94f54aad8b8108ea75486ca83c9e262076df34ee146；
+        打包进 root 的 rootfs 11,764,736 B（原 12,796,928 B，省 1,032,192 B），FIT kernel 4,304,132 B。
+
+旧分支提交链（从早到晚）：
+  29abdeb → f49d5cc → e8d5462 → ede5c77 → 39063fd → e292f08 → 745c658 → 46f4535
+  其中 39063fd 是交接审核对象（当时 GitHub Actions 有 success 记录，后续 push 的 run 多失败）。
+离线 tar（39063fd 时）：868,738,361 B，sha256 2d98419cbed66050351323b351aef2426bc52ff053d89ef5ebb8de7c4f4ba488；
+  含 build/immortalwrt（feeds/dl 678 MB）、build/kuncy7、build/hero、logs 等。
+```
+
+### 2.5 未完成的关键能力（最终导致作废）
 
 1. **Wi-Fi NSS offload 未编入**：`CONFIG_NSS_DRV_WIFIOFFLOAD_ENABLE` 未设置；6.12 的 ath11k/mac80211
    （backports-6.18.39 一系）缺少 kuncy7 基于 backports-7.2 的约 130 个 NSS offload 补丁，
