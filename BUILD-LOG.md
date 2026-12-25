@@ -12,7 +12,7 @@
 | feeds（packages/luci 等钉 `openwrt-25.12` + nss feed 全套注册） | ✅ 已修复（`feeds update -a`） |
 | NSS 内核补丁回移（0920-0969） | ✅ 全部应用并编译通过（部分 fuzz/offset，见 `BACKPORT-REPORT.md`） |
 | NSS 用户态包（drv/ecm/clients/qca8337-nss/nss-tools） | ✅ 编译进镜像（manifest 224 包，已瘦身） |
-| 本地整包 `make -j6 V=s` | ✅ `rc=0`（2026-12-25 build11，`logs/build11.log`） |
+| 本地整包 `make -j6 V=s` | ✅ `rc=0`（2026-12-25 build12，`logs/build12.log`；含 fstools overlay 修复） |
 | 可刷固件（scv1 适配版） | ✅ sysupgrade 16,077,083 B + initramfs 15,811,672 B；静态校验 PASS |
 | DTS / FIT / rootfs 刷前阻塞项 | ✅ scv1 GPIO 适配、FIT 双配置、rootfs 11,764,736 B（余量 818,176 B） |
 | 真机启动 / NSS 实际卸载 | ⏳ 未上机（先 r1 + TTL/kit 验证） |
@@ -124,6 +124,22 @@ gh run download <run-id> -n wta301-immortalwrt-nss   # 拉固件产物（成功�
   切回 02（`setflag --value 2`）；不能只写低槽。首次验证顺序：先 r1 + TTL/kit，master/r2 用各自 ART BDF。
 - **仍未验证**：真机上电/串口/按键/LED/DSA/NSS 实际卸载；Wi-Fi offload 未编入；RTL8367S family C
   的 tag_8021q/family-D 补丁仍未回移。
+
+### R12（2026-12-25，原厂对照 + fstools overlay 持久化修复，✅ `make -j6 V=s` rc=0）
+
+- 对照原厂 scv1 DT 逐项核对时发现一个低级漏项：`patches/fstools/0001-fstools-honor-fstools_overlay_name.patch`
+  一直在仓库里但 `prepare.sh` 没拷进构建树；`mount_root done()`/`factoryreset` 仍写死找 `rootfs_data`，
+  自定义 overlay 卷 `wta301data` 永远不写 `FS_STATE_READY`，**每次重启都会清空 overlay（配置和已装插件全丢），
+  长按 reset 恢复出厂也会失败**。已在 `prepare.sh` 补上拷贝，`make package/system/fstools/clean` 后重编；
+  新镜像 `mount_root`/`factoryreset` 源码与二进制均已确认包含修复（`volume_find(dataname)`、字符串
+  `overlay volume not found`）。
+- 生成空 UBI overlay 镜像 `ubi_rootfs_data3_wta301data.img`（1,966,080 B，md5 `7a8b003252c3cedd75169164374e8dee`），
+  供纯原厂直刷路线写到 `0x1bc0000`（36.25 MiB 分区，UBIFS 可用约 27.9 MiB）；走 HeRockOne 完整包/kit 路线则已自带该卷。
+- 完成原厂 vs 本包核对：一致项与保留差异记入 `BUILD-READINESS.md`「Stock vs built comparison」。
+  最大待真机验证项：原厂 `forced-speed=2500`（HSGMII 2.5G）vs 本包 mainline 1G SGMII fixed-link；
+  Wi-Fi 保留 52 MiB q6_region（原厂 MP03.1 为 69 MiB + 第二颗 QCN6122 子区，单颗 QCN6122 用不到）。
+- build12 新哈希：sysupgrade 16,077,083 B sha256 `c2fba803…` md5 `7089016b…`；
+  initramfs 15,811,584 B sha256 `038468e4…` md5 `999c8c73…`。
 
 ## 回家继续清单
 

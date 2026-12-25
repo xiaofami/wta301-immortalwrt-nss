@@ -55,6 +55,14 @@ python3 scripts/gen-bdf.py --art <该机的 mtd2_art.bin> --outdir board/bdf
 4. **master/r2（boot_flag=02）**：当前运行高槽 A 原厂 → 不能从正在运行的高槽系统内写高槽（同槽擦写会挂）。
    必须：**先切低槽原厂（`boot_flag=01`，在一级 u-boot 串口执行 `setflag --value 1` 后重启）→ 在低槽原厂里写高槽 A → 切回 `boot_flag=02`（`setflag --value 2`）→ 重启进高槽 OpenWrt**。
 5. 高槽 A 写入后，低槽 B 原厂镜像（`kernel_bak`/`rootfs_bak`）保持不动，作为回退资产。
+6. **overlay/插件空间**：可写 overlay 在 `rootfs_data3`（`0x1bc0000`–`0x4000000`，原始 36.25 MiB），
+   是 UBI 卷 **`wta301data`**（UBIFS，autoresize）。首次启动后实际可用约 **27.9 MiB**（`df -h /overlay`），
+   配置和后续 `apk` 安装的插件都放这里。**该 UBI 卷必须已存在**：
+   - HeRockOne 的完整 web 包/kit 镜像会在安装时一并写入预制的 `ubi_rootfs_data3_wta301data.img`；
+   - 若走纯原厂→本固件直刷（路线 B），必须额外把本发布包里的 `ubi_rootfs_data3_wta301data.img`
+     写到绝对偏移 `0x1bc0000`（见路线 B），否则启动后没有持久 overlay、无法保存配置/安装插件。
+   - 本版 `fstools` 已包含 `fstools_overlay_name` 补丁（`mount_root done()` 与 `factoryreset` 都认
+     `wta301data`），不会再出现“每次重启清空 overlay”的问题。
 
 ## 2. 两种刷入路径（首次都建议用路线 A，且首次先 r1）
 
@@ -72,6 +80,7 @@ python3 scripts/gen-bdf.py --art <该机的 mtd2_art.bin> --outdir board/bdf
 5. **写入高槽 A 的 OpenWrt 基础包**：
    - 设备当前从低槽 B 原厂启动时，用 HeRockOne kit 工具菜单「[2] 刷 OpenWrt」上传他的完整 web 包
      （或 TTL/TFTP 写 `0x4800000` 起的高槽区域，含 tphdr），工具会写 A 槽内核/rootfs 并回读校验；
+     他的完整包会同时写入 `rootfs_data3`（`0x1bc0000`）的 UBI 卷 `wta301data`，这是后续 overlay 空间；
    - 或使用我们重出的 `sysupgrade.bin` 经 **先安装好的 OpenWrt 系统** 升级（下一步）。
 6. **重启**：一级 u-boot 直接校验并进入高槽 A（`boot_flag=02`；如 kit 已刷入两个 u-boot 槽，
    即使暂时为 01，二级 kit 也会先试高槽 A）。若当前 flag=01，建议在确认高槽写入完成后
@@ -90,9 +99,12 @@ python3 scripts/gen-bdf.py --art <该机的 mtd2_art.bin> --outdir board/bdf
 的 TTL 步骤执行 `setflag --value 1` 切到低槽原厂，再执行下面步骤。**不要只写低槽 B。**
 
 1. 原厂无 `mtd`/`nandwrite`，需先通过 root shell 放入静态 `mtd` 工具（`/tmp` 为 tmpfs）。
-2. 准备高槽 A 内容（全部离线算好、回读校验）：
+2. 准备高槽 A 与 overlay 内容（全部离线算好、回读校验）：
    - 内核（FIT，已含 `config@mp03.1` + `config@mp02.1`）≤ 0x740000；
-   - rootfs（squashfs）≤ 0xc00000（本工程已瘦身，约 11 MiB，见构建产物）；
+   - rootfs（squashfs）≤ 0xc00000（本工程已瘦身，约 11.2 MiB，见构建产物）；
+   - **overlay UBI 卷镜像 `ubi_rootfs_data3_wta301data.img`**（本发布包提供，1,966,080 B，
+     md5 `7a8b003252c3cedd75169164374e8dee`）写到绝对偏移 `0x1bc0000`（原始 36.25 MiB 区，首启后
+     UBIFS 可用约 27.9 MiB）；**不写它就没有持久 overlay/插件空间**；
    - 高槽 TP 头 `0x4800000` 的 `KERNEL_LEN`/`ROOTFS_LEN`/`+0x90` u-boot md5/`+0xa0` payload md5
      必须与写入内容匹配（**先装 kit 则还要把 A 槽二级 u-boot 写为 kit 并重算 +0x90**）。
    - 建议直接复用 HeRockOne 的打包/刷写工具或本工程发布产物中的完整槽包，**不要手改槽头**。
@@ -130,6 +142,11 @@ iw dev
 # 内存（256MB 板关键）
 free -m
 cat /proc/meminfo | grep -E 'MemTotal|MemAvailable'
+# overlay / 插件空间（应为 ubi0_0，卷名 wta301data，约 27.9M 可用）
+mount | grep ' on /overlay '
+df -h /overlay
+cat /sys/class/ubi/ubi0_0/name
+dmesg | grep -i 'overlay filesystem has not been fully initialized' && echo 'BAD: fstools overlay state' || true
 ```
 
 - 有线口应出现 DSA 端口（lan1..lan5）或按板型 VLAN；若 `rtl8365mb` probe 失败先查 GPIO29/39
@@ -153,7 +170,8 @@ cat /proc/meminfo | grep -E 'MemTotal|MemAvailable'
   需要 `tag_8021q` 而 `rtl8367s-nss` 只支持 family D；本包交换口预计仍走主机路径。
 - **rootfs 已精简**：移除 USB 存储/文件系统（ext4/exfat/vfat/ntfs3、automount、e2fsprogs）、
   cpufreq/LuCI 主题 argon 等；本机无 USB 接口，CPU 定频，不影响基本路由/NSS 包。
-  overlay 空间仍在 `rootfs_data3`（约 36.25 MiB，卷名 `wta301data`），勿往 rootfs 塞大包。
+  overlay 空间在 `rootfs_data3`（原始 36.25 MiB，UBIFS 可用约 27.9 MiB，卷名 `wta301data`），
+  勿往只读 rootfs 塞大包；首次刷入必须确保 `wta301data` UBI 卷已写入（见 §1/§2）。
 - **5GHz 满载温度高**（约 90°C），建议加散热片。
 - **无独立 WAN 口**：本工程按 5 个交换口全部入 `br-lan` 配置（与实机 4 LAN+1 盲插一致）。
 - **NSS 依赖闭源固件 blob**（`qca-nss0-retail.bin`）与 6.12 回移补丁；升级前先看

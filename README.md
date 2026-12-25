@@ -3,8 +3,8 @@
 > **目标**：为 TP-Link WTA301（IPQ5018 + QCN6122 + RTL8367S，256 MiB RAM / 128 MiB NAND）
 > 构建基于 **ImmortalWrt 官方最新稳定版 `v25.12.2`（Linux 6.12）**、且能驱动 **Qualcomm NSS 硬件卸载**的固件工程。
 >
-> ✅ **当前状态（2026-12-25，build11，按三台 scv1 实机调查修正后）：本地全量编译通过（`make -j6 V=s` rc=0），**
-> 产出 sysupgrade 16,077,083 B（rootfs 11,764,736 B，装在 12 MiB 分区内，余量 818,176 B）和 initramfs，静态校验 PASS。
+> ✅ **当前状态（2026-12-25，build12，按三台 scv1 实机调查修正 + fstools overlay 修复）：本地全量编译通过（`make -j6 V=s` rc=0），**
+> 产出 sysupgrade 16,077,083 B（sha256 `c2fba803…`，rootfs 11,764,736 B，装在 12 MiB 分区内，余量 818,176 B）和 initramfs，静态校验 PASS；`mount_root`/`factoryreset` 的 `fstools_overlay_name` 补丁已生效，overlay 可用约 27.9 MiB。
 > 本版已适配 scv1 GPIO（UART gpio20/21、按键 31/32、LED 19、开关/PHY 复位 29/39）、FIT 同时带
 > `config@mp03.1`（默认）与 `config@mp02.1`，并移除无 USB/定频 CPU 的无用包（252→224 包）。
 > 细节、镜像 SHA-256 和已知缺口见 **`BUILD-READINESS.md`**，迭代修复记录见 **`BUILD-LOG.md`**，

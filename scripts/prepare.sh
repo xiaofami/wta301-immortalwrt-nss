@@ -107,6 +107,14 @@ if old in s:
     print("patched ipt-ipopt deps: +kmod-nf-conntrack")
 PYNET
 
+# fstools: make mount_root done()/factoryreset honor fstools_overlay_name
+# (without this the custom UBI volume wta301data never gets FS_STATE_READY
+# and the overlay is wiped on every boot; factoryreset also fails).
+mkdir -p "$TREE/package/system/fstools/patches"
+for p in "$ROOT"/patches/fstools/*.patch; do
+    [ -f "$p" ] && cp -f "$p" "$TREE/package/system/fstools/patches/"
+done
+
 log "5/10 base-files (MAC / caldata / sysupgrade / BDF)"
 BASE=$QCOM/ipq50xx/base-files
 mkdir -p "$BASE/etc/board.d" "$BASE/etc/hotplug.d/firmware" "$BASE/lib/upgrade" \
