@@ -1,184 +1,289 @@
 # 02 原厂固件逐包分析、OEM 分支与 DTB 矩阵
 
-本文基于用户提供的 5 个原始文件（4 个 `.bin` + 2 个压缩档）以及三台 `WTA301scv1` 的 1.0.12 备份进行逐字节分析。
+本文基于用户提供的 4 个官方 `.bin`、三台 `WTA301scv1` 的 1.0.12 基线，以及从各包 rootfs 中读出的
+`conf/oem.xml`、`conf/custom_model.xml`、`etc/build_info.conf` 和 FIT 内的 DTB。
 
-## 1. 固件清单与校验值
+## 1. 固件清单
 
-所有 `.bin` 大小都是 `17,302,016 B`（`0x1080200`）。
+4 个官方包大小均为 17,302,016 B（`0x1080200`），都是 `55 AA 4C 5E` 易展工厂容器。
 
-| 仓库内文件名 | 版本 / 构建 | 原始文件名（或说明） | MD5 | SHA-256 |
-|---|---|---|---|---|
-| `WTA301_telecom_v1.1_1.0.18.bin` | 1.0.18 Build 230608 Rel.64964 | `WTA301 电信 V1.1_1.0.18_Build_230608_Rel.64964.bin`（7z 内同名） | `089f6d2a9ca3eb752274c6af3f469006` | `9d0b56bb716823c419accc051165fd488510e906b60ef1ae1ee4f6e1a0e373bb` |
-| `wta301e3tyv1_1.0.10.bin` | 1.0.10 Build 240415 | `wta301e3tyv1_cn_1_0_10_up_boot(240415)_2024-04-15_10.37.56.bin` | `8fd62b68fc0d25d8bfe10d29300bec2f` | `93e2124da51ce9fb71778e3b56c1fcdec03b81c6e9f841b8d54968bcfab49b4c` |
-| `wta301e3tymesh3v1_2.0.2.bin` | 2.0.2 Build 241204 | `wta301e3tymesh3v1_cn_2_0_2_up_boot(241204)_2024-12-04_18.15.13.bin` | `412eed6d132639db3f403844c1f53831` | `80f16358051c8262f494d8b1168dfd346432085f32d421e4b3e4507e6909d373` |
-| `wta301shv1_2.1.2_xiaoyi.bin` | 2.1.2 Build 241204 | `wta301shv1_cn_2_1_2_up_boot(241204)_2024-12-04_16.55.43.bin`（rar 内） | `01b2ce9ed80c5edfbba7c7a55727c16c` | `e6795a6a6cc6d2e9d7052d7a6e6fd9addc76f25b1ee41d9aafd58c4d8bf6bd85` |
-| `source-archives/WTA301_v1.1_1.0.18.7z` | 1.0.18 原档 | 内含同一个 1.0.18 bin（md5 `089f6d2a…`）和一份 `.mht` 升级说明 | `864790c95fbe3cc584bbd4b6763cd8c9` | `c87caaa0fb80ce432bba5b3b26492ea0eed3e988e8b5a7f4f8e585de471dd0ba` |
-| `source-archives/wta301_v1.1_xiaoyi_2.1.2.rar` | 2.1.2 原档 | 内含 2.1.2 小翼管家 bin（md5 `01b2ce9e…`） | `8629bb466069db8423dbb25c3741484f` | `d98289c3ddf8943b17e81cf7f96771c88c5aec257ac147655f5fa37938fcca09` |
-
-三台设备共同的 1.0.12 scv1 基线（从设备备份提取、三台逐字节一致）在 `firmware/scv1-1.0.12-baseline/`：
-`kernel-1.0.12.fit`（4 MiB 的 mtd5，md5 `a81120599dc96e4107f0070ee8835207`）与 `rootfs-1.0.12.squashfs`
-（12 MiB 的 mtd6，md5 `2c36e5412ed799d9517bdd7c099c0645`）。
-
-## 2. `55 AA 4C 5E` 官方升级包格式
-
-4 个官方 `.bin` 的结构完全相同：
-
-```
-偏移            长度/内容
-0x000000        512 B 容器头，magic 55 AA 4C 5E；非“可直接写 Flash 的 TP 槽头”
-0x000200        0x60000 字节：LZMA-Alone 压缩的二级 u-boot（解压后 372,268 B = 0x5AE2C）
-0x060200        kernel FIT（FDT magic d00dfeed；totalsize 见下表，其后填充到 0x460200）
-0x460200        rootfs SquashFS（magic hsqs；SquashFS 4.0 / xz / 256 KiB block）
-0xFFFFFFFF…     尾部 0xFF 填充
-```
-
-- 这 4 个包和 1.0.12 的槽头（`00000100 55AA9DD1`）不是同一种格式。**不能把官方升级包整包 dd 到 Flash**；
-  必须拆出 kernel/rootfs（可选 u-boot），按槽几何拼成 `tphdr + kernel + rootfs` 槽镜像并重算槽头 md5。
-- 官方包里的 u-boot 是**二级 u-boot**（normal_boot）的 LZMA 压缩体，对应槽内 `0x40000` 的 256 KiB 区域。
-
-各包拆包结果：
-
-| 标签 | u-boot 版本串 / 解压 md5 | kernel FIT totalsize | rootfs `bytes_used` / inodes | 编译日期 |
-|---|---|---|---|---|
-| 1.0.12 scv1 基线 | `U-Boot 2016.01 (Dec 28 2023 - 12:39:19 +0800)` / `4ae4df01…`（注：mtd4 解压；包内 1.0.12 未在用户提供的 5 包中） | `0x27a034` | `0xaadfda` / 1390 | 2023-12-28 |
-| 1.0.18 | `U-Boot 2016.01 (Jun 08 2023 - 18:06:09 +0800)` / `a428942bb19166d83a9cca6194e4dd19` | `0x285e10` | `0xba51dc` / 1421 | 2023-06-08 |
-| 1.0.10 | `U-Boot 2016.01 (Apr 15 2024 - 10:09:58 +0800)` / `fa019fc052acdac3ee220b5f231880e8` | `0x278ba8` | `0xa817c6` / — | 2024-04-15 |
-| 2.0.2 | `U-Boot 2016.01 (Dec 04 2024 - 17:42:55 +0800)` / `442955cea38dcd0e42a632927ab9a1a2` | `0x2859f8` | `0xbae8a5` / — | 2024-12-04 |
-| 2.1.2 | `U-Boot 2016.01 (Dec 04 2024 - 16:23:04 +0800)` / `26e1c4048610de8d373d717043a634c0` | `0x2859c0` | `0xbc0d41` / — | 2024-12-04 |
-
-所有包的内核都是 Linux 4.4.60 arm32 QSDK；所有 rootfs 都是 SquashFS 4.0 / xz / 256 KiB；均包含 NSS 栈
-（`qca-nss-drv.ko`、`qca-nss-dp`、`ecm`、`rtl8367sc_gsw.ko`、`qca-ssdk`、`qca-nss0-retail.bin` 等）和
-`IPQ5018/bdwlan.b10`、`qcn6122/bdwlan.b50`。
-
-## 3. OEM 分支与 `oem.xml`
-
-| 固件 | `conf/oem.xml` device | prodId | `conf/custom_model.xml` | `SYS_SOFTWARE_REVISION` | 备注 |
-|---|---|---|---|---|---|
-| 1.0.12（三台 scv1） | **`WTA301scv1`** | **`0x30101151`** | `wta301scv1`（hw 1.1, cpuModel IPQ0509） | `0x5001000C` | 三台实际固件，基线 |
-| 1.0.18 | `WTA301v1` | `0x30101141` | `wta301e3tyv1`（hw 1.1, cpuModel IPQ0509） | `0x50010012` | 与 1.0.12 同 DTB 组 |
-| 1.0.10 | `WTA301v1` | `0x30101041` | `wta301e3tyv1` | `0x5001000A` | B 组 DTB |
-| 2.0.2 | `WTA301v1` | `0x30101041` | `wta301e3tyv1` | `0x50020002` | B 组 DTB |
-| 2.1.2 | `WTA301v1` | `0x30101071` | `wta301shv1` | `0x50020102` | 小翼管家版，B 组 DTB |
-
-> 注：`oem.xml` 里三台和多数包都写 `cpuModel=IPQ0509`，但实机 CPU 与驱动均为 IPQ5018（`ipq5018` 平台、`IPQ5018/AP-MP03.1` DT）。
-> `IPQ0509`/`IPQ0518` 是常见营销/料号写法差异，不是另一颗 SoC。
-
-## 4. DTB 矩阵（决定硬件兼容性的核心）
-
-每个 kernel FIT 含 3 个 FDT 节点：`fdt@mp03.3`、`fdt@mp03.1`、`fdt@mp02.1`；FIT 的 `default` 都是 `config@mp02.1`，
-但原厂二级 u-boot 会按板型选配置，实机运行的是 **`config@mp03.1`**（见 `docs/01-hardware.md` 与 `docs/03-boot-chain.md`）。
-
-| 节点 | 1.0.12 scv1 / 1.0.18（A 组） | 1.0.10 / 2.0.2 / 2.1.2（B 组） |
+| 仓库文件 | 版本 | OEM / DTB 组 |
 |---|---|---|
-| `fdt@mp03.3` | `2b963921f0630a2363a4b12d054e4a81` | `2b963921f0630a2363a4b12d054e4a81`（全组相同） |
-| `fdt@mp03.1` | `41c65dea7125798c3ad273f2d1136e41` | `7b5f60d9818c248995c55ac33bf44f85` |
-| `fdt@mp02.1` | `3dfa08fa59137b3b2ffd00561895dbf1` | `a82f281822e4ddd9f808e967e9bb0e04` |
+| `firmware/WTA301_telecom_v1.1_1.0.18.bin` | 1.0.18 | `WTA301v1`；A 组 |
+| `firmware/wta301e3tyv1_1.0.10.bin` | 1.0.10 | `WTA301v1`；B 组 |
+| `firmware/wta301e3tymesh3v1_2.0.2.bin` | 2.0.2 | `WTA301v1`；B 组 |
+| `firmware/wta301shv1_2.1.2_xiaoyi.bin` | 2.1.2 | `WTA301v1`；B 组 |
+| `firmware/scv1-1.0.12-baseline/kernel-1.0.12.fit` | 1.0.12 | `WTA301scv1`（4 MiB mtd5） |
+| `firmware/scv1-1.0.12-baseline/rootfs-1.0.12.squashfs` | 1.0.12 | `WTA301scv1`（12 MiB mtd6） |
 
-结论：
+完整校验值（路径相对仓库根；由 `firmware/{MD5SUMS,SHA256SUMS}.txt` 维护）：
 
-- **1.0.18 的 3 个 DTB 与 1.0.12 逐字节相同**（不仅是 MP03.1）；因此硬件描述层面 1.0.18 是唯一与三台 scv1 匹配的包。
-- 1.0.10 / 2.0.2 / 2.1.2 的三个 DTB 彼此完全一致，但和 scv1 的 1.0.12 不是同一套板型配置。
-- 注意“相同 md5”只在上述 A 组之间；MP02.1 也不是 scv1 实际运行的 DTB（scv1 实际运行 MP03.1）。
+```text
+MD5:
+089f6d2a9ca3eb752274c6af3f469006  WTA301_telecom_v1.1_1.0.18.bin
+8fd62b68fc0d25d8bfe10d29300bec2f  wta301e3tyv1_1.0.10.bin
+412eed6d132639db3f403844c1f53831  wta301e3tymesh3v1_2.0.2.bin
+01b2ce9ed80c5edfbba7c7a55727c16c  wta301shv1_2.1.2_xiaoyi.bin
+a81120599dc96e4107f0070ee8835207  kernel-1.0.12.fit
+2c36e5412ed799d9517bdd7c099c0645  rootfs-1.0.12.squashfs
 
-### 4.1 A 组内部：scv1 实机（1.0.12 MP03.1）与 2.0.2 MP02.1 的差异
+SHA-256:
+9d0b56bb716823c419accc051165fd488510e906b60ef1ae1ee4f6e1a0e373bb  WTA301_telecom_v1.1_1.0.18.bin
+93e2124da51ce9fb71778e3b56c1fcdec03b81c6e9f841b8d54968bcfab49b4c  wta301e3tyv1_1.0.10.bin
+80f16358051c8262f494d8b1168dfd346432085f32d421e4b3e4507e6909d373  wta301e3tymesh3v1_2.0.2.bin
+e6795a6a6cc6d2e9d7052d7a6e6fd9addc76f25b1ee41d9aafd58c4d8bf6bd85  wta301shv1_2.1.2_xiaoyi.bin
+514bd40bf80d39cb646c659d7be4935f457ca0f9f351ff63ee4036197fe7cc5e  kernel-1.0.12.fit
+04db547b64dbdac3dce16378c7e013de87aac41d392d7a30f3b61fcc3100e347  rootfs-1.0.12.squashfs
+```
 
-实机 `AP-MP03.1`（单 QCN6122、RTL8367S、单 GMAC、GPIO 31/32/19、switch-reset 29、phy-reset 39）与
-2.0.2 的 `MP02.1` 功能骨架相近（wifi board_id 0x10 + wifi1 0x50，wifi2 disabled，单 dp + rtl-instace，macmode 0x0c），
-但仍有 **44 项差异**，主要：
+## 2. 官方 `55 AA 4C 5E` 容器格式
 
-| 类别 | 实机 1.0.12 MP03.1 | 2.0.2 MP02.1 | 影响 |
-|---|---|---|---|
-| 根 model/compatible | `qcom,ipq5018-mp03.1` | `qcom,ipq5018-mp02.1` | 板型匹配不同 |
-| `rtl-instace/switch-reset-gpio` | GPIO29 | GPIO26 | 交换机复位脚错误可能导致网口全挂 |
-| `wps_button` / `reset_button` | GPIO31 / GPIO32 | GPIO17 / GPIO20 | 按键失效/错乱 |
-| `mdio@90000/phy-reset-gpio` | GPIO39（存在） | 无此属性 | PHY 复位缺失 |
-| `mdio@90000` PHY 节点 | phy@0..3（reg 0..3） | 仅 phy@0（reg 4） | PHY 地址/数量不同 |
-| `blsp0_uart_pins` | GPIO20/21（uart0） | GPIO28/29（uart1） | 串口/引脚复用不同；GPIO29 被 UART 占用 |
-| `reserved-memory` | q6 region 0x4500000，含第二颗 qcn6122 的三块预留 | q6 region 0x3400000，仅一套 qcn6122 预留 | 单颗 QCN6122 下多预留无害，但属于另一板型 |
-| 其他 pinctrl | 无 btss/audio | 多出 `btss_pins`(GPIO4–7)、audio、I2C 等 | 明显是另一块板（带蓝牙/音频） |
-| `ess-switch` LED 极性 | `low` | `high` | LED 行为差异 |
+4 个包的布局一致：
 
-2.0.2 的 `MP03.1`（u-boot 实际会选中的那个）错配更严重：wifi1 disabled、wifi board_id 0x24、只有 userpd1、
-QCN9000 PCIe 开启、switch-reset GPIO27、WPS 23/Reset 24、无 mesh LED 19、reserved-memory 只剩两块。
-所以**直接刷 2.0.2 原包到 scv1 不可行**；要做 2.0.x 必须先替换 FIT 的 `fdt@mp03.1` 并重算 FIT hash（本次未做）。
+```text
+偏移         大小/内容
+0x000000     0x200    容器头（magic 55 AA 4C 5E；不是 Flash 槽头 55 AA 9D D1）
+0x000200     0x60000  LZMA-Alone 二级 u-boot（解压 372,268 B = 0x5AE2C）
+0x060200     0x40000  kernel FIT（实际长度 totalsize ≤ 0x285e10，后补 0xFF 到 0x460200）
+0x460200     …        rootfs SquashFS 4.0 / xz / 256 KiB block；尾部 0xFF 填充
+```
 
-## 5. 1.0.18 专题
+容器头观察（16 字节对齐差异）：
 
-### 5.1 为什么它是最接近的候选
+| 偏移 | 观察 |
+|---|---|
+| `0x00..0x1f` | 4 个包完全相同（`00000100 55aa4c5e 831f534b a1f8f7c9 18df8fbf 7da1aa55 02000000 0000000f`） |
+| `0x20..0x9f` | 每包不同（32 字节 ×4 的摘要/签名类数据，未逐字段命名） |
+| `0xa0..0xaf` | 每包不同的小版本/标志类数据（如 `0001000d fff80000…`） |
+| `0xb0..` | 签名/证书/保留区；1.0.18 数据延伸超过 0x190，2.1.2 在 0xf0 后为 0；具体编码未完全逆向 |
 
-- 3 个 DTB 与 scv1 的 1.0.12 **逐字节相同**（见 §4 矩阵），硬件描述层面完全匹配；
-- 内核同为 4.4.60，FIT 配置名、分区几何、u-boot 槽头格式一致；
-- 实机运行所需的关键驱动/NSS 栈都在（但版本不同，见下）。
+拆包/查看命令：
 
-### 5.2 差异与风险
+```bash
+python3 tools/firmware_inspect.py firmware/WTA301_telecom_v1.1_1.0.18.bin
+python3 tools/firmware_inspect.py firmware/wta301e3tymesh3v1_2.0.2.bin --extract /tmp/wta301-2.0.2
+# 得到 u-boot.lzma / kernel.fit / rootfs.squashfs；rootfs 用 unsquashfs 解开
+```
 
-| 项目 | 1.0.12 scv1（三台） | 1.0.18 | 说明 |
-|---|---|---|---|
-| OEM 分支 | `WTA301scv1` / `0x30101151` | `WTA301v1` / `0x30101141` | 官方 Web 会拒；用户态 OEM 配置不同 |
-| 构建日期 | 2023-12-28（231228） | 2023-06-08（230608） | 版本号更高但构建更早；不是时间顺序升级 |
-| 默认管理 IP | 192.168.1.1（oem facIp） | 192.168.2.1 | 取决于 oem.xml；旧 overlay 配置可能覆盖 |
-| rootfs 差异 | 1101 文件量级（`find` 1279 条目） | 1127 文件量级（`find` 1308 条目） | `diff -rq` 337 个文件不同，另有 162 个仅 1.0.18 存在的条目 |
-| 插件 | 12 个，2020–2021 版，含 `wds` | 13 个，2022 版，含 `multiband_wds` 1.1.8、`wired_extender` 1.0.10，无旧 `wds` | 网络/组网功能不同 |
-| rootfs 模块/应用 | 旧 port_bind/url_redirect/iptv_port_detect/br_guest_mark/wlan_access_mng_notify 等 | 新增 br_storm_control/br_arp_defense/br_dhcp_filter/br_dhcpv6_filter/br_nd_filter/k_mwan_load_balance/k_wlan_assoc_info/wportal 等 | 软件功能集明显不同 |
-| NSS 固件 | `qca-nss0-retail.bin` md5 `1010192e…` | md5 `0a0d05f0…` | 与各自内核/驱动配套，不能混搭 |
-| 包内 u-boot | 1.0.12 当前槽 12 月版 `4ae4df01…`（f56b29c9 压缩前） | 6 月版 `a428942b…`（比三台非活跃槽的 2 月版还新，但比活跃 12 月版老） | 刷 1.0.18 时保留现有槽内 u-boot，不刷它的 u-boot |
-| rootfs 压缩大小 | bytes_used `0xaadfda` | bytes_used `0xba51dc` | 原厂 rootfs 可装入 12 MiB 槽，但重新压缩后余量很小（见 §5.3） |
+注意：官方包里的 u-boot 是**二级 u-boot（normal_boot）**的 LZMA 压缩体；容器中的 rootfs 是完整 SquashFS。
+把官方包整包写 Flash 一定错误——必须拆出 kernel/rootfs 再按槽几何拼槽镜像并重算槽头。
 
-### 5.3 “支持易展 2.0”的离线证据
+## 3. 逐包技术数据
 
-对 1.0.12 与 1.0.18 的 `bin/dms` 字符串对比：
+```text
+版本   u-boot 版本串（解压 md5）                               FIT totalsize  rootfs bytes_used
+1.0.12 U-Boot 2016.01 (Dec 28 2023 12:39:19) / 4ae4df01…       0x27a034       0xaadfda (1390 inodes)
+1.0.18 U-Boot 2016.01 (Jun 08 2023 18:06:09) / a428942b…       0x285e10       0xba51dc (1421 inodes)
+1.0.10 U-Boot 2016.01 (Apr 15 2024 10:09:58) / fa019fc0…       0x278ba8       0xa817c6
+2.0.2  U-Boot 2016.01 (Dec 04 2024 17:42:55) / 442955ce…       0x2859f8       0xbae8a5
+2.1.2  U-Boot 2016.01 (Dec 04 2024 16:23:04) / 26e1c404…       0x2859c0       0xbc0d41
+```
 
-- 1.0.18 独有字符串：
-  - `New re is mesh2.0 device, do not send joinRequest for it!`
-  - `error code CW_ERROR_MESH2_QUIT`、`error code CW_ERROR_MESH2_REJECT`
-  - `get mesh2 join type failed`
-- 1.0.12 的 `dms` 没有上述字符串。
-- 插件层面：1.0.18 有 `multiband_wds`、`wired_extender` 等 2022 年插件；1.0.12 没有。
+完整 u-boot 解压 md5：
 
-因此“1.0.18 属于带有易展/Mesh 2.0 逻辑的分支”有固件字符串和插件证据支持。
-但以下问题**离线无法证明，必须真机验证**：
+```text
+1.0.12  4ae4df017ec73002ccfd69eff0c681b4
+1.0.18  a428942bb19166d83a9cca6194e4dd19
+1.0.10  fa019fc052acdac3ee220b5f231880e8
+2.0.2   442955cea38dcd0e42a632927ab9a1a2
+2.1.2   26e1c4048610de8d373d717043a634c0
+```
 
-1. 1.0.18 节点与 1.0.12 节点能否混合组 Mesh 2.0（可能要求三台统一到 1.0.18）；
-2. 1.0.18 的 `WTA301v1` 用户态在 `WTA301scv1` 的 `factory_info`（prodId/PN）与云配置下是否正常；
-3. 1.0.18 的新 NSS 固件/驱动与当前硬件（RTL8367S family C、单 QCN6122）在实际流量下的表现；
-4. 现有 1.0.12 overlay（`mtd7`，含 SSH/配置）被 1.0.18 继续使用时的兼容性。
+- 所有包内核都是 Linux 4.4.60 arm32 QSDK；rootfs 都是 SquashFS 4.0 / xz / 256 KiB；都含 NSS 栈
+  （`qca-nss-drv.ko`、`qca-nss-dp`、`ecm`、`rtl8367sc_gsw.ko`、`qca-ssdk`、`qca-nss0-retail.bin`）和
+  `IPQ5018/bdwlan.b10`、`qcn6122/bdwlan.b50`。
+- 1.0.12 基线 rootfs mkfs 时间 2023-12-28；1.0.18 为 2023-06-08；1.0.10 为 2024-04-15；2.0.2/2.1.2 为 2024-12-04。
+- 1.0.18 的 FIT 内 `kernel@1` 长度 2,467,798 B，LZMA 解压后约 6.88 MB；1.0.12 `kernel@1` 长度 2,419,194 B。
 
-### 5.4 1.0.18 rootfs 重打包限制
+## 4. OEM 分支与 `oem.xml`
 
-原厂 1.0.18 rootfs `bytes_used=0xba51dc`（12,210,652 B），距 12 MiB（12,582,912 B）槽上限只有约 372 KB 余量。
-用 `mksquashfs 4.6.1` 加 dropbear 重新压缩后为 12,685,312 B，超过槽上限 12,582,912 B（超 102,400 B）。
-因此离线研究中 1.0.18 槽镜像使用的是**原样官方 rootfs（不改内容）**；SSH/root 依赖设备现有 overlay，或在 1.0.12 官改验证后另行优化。
-1.0.12 的 rootfs 余量更大（官改重打包后 11,608,064 B，余量约 974 KB），适合作为官改基线。
-
-## 6. 官方 Web 升级器（`dms`）的校验
-
-从 1.0.12 `bin/dms` 字符串/逻辑确认：
-
-- `flashCheckRsaSign` / `rsaVerifySignByBase64EncodePublicKeyBlob`
-- `Check product id failed.` / `Check pn failed.` / `Check firmware version error:%d` / `Rsa sign check error.` / `Rsa sign check pass.`
-- `checkHwID`、`firmware support my HwID`
-- `/conf/flash_sign_pk.pem` 是 148 字节 Microsoft `PUBLICKEYBLOB`：类型 `RSA1`、**bitlen=1024**、pubexp=65537。
-  签名私钥不在设备里（`/conf/priv-key.pem` 是 512-bit 设备身份私钥，不是固件签名私钥）。
-
-所以：
-
-- **任何自编/官改包都无法通过官方 Web 升级**（无 TP RSA-1024 私钥，且 productId/PN/HwID 不匹配）。
-- 即使包内容来自官方（如 1.0.18），官方 Web 也会因 prodId/PN/device 不同而拒绝。
-- “免拆刷机”的实际含义是：设备已 root → 在系统内用 `mtd` 工具写非活跃槽 → 写 `boot_flag` 切换，
-  不是从 Web 上传自编包。
-
-## 7. 兼容性总表
-
-| 目标 | 结论 | 依据 |
+| 版本 | `oem.xml` device | prodId |
 |---|---|---|
-| WTA301scv1 1.0.12（三台） | 基准 | 运行中版本，三台 kernel/rootfs/u-boot 逐字节一致 |
-| 1.0.18 原样 kernel+rootfs → 非活跃槽 | 引导链层面可行（修正槽头后）；业务层待验证 | DTB 相同；FIT/分区/内核 cmdline 相同；OEM/插件/NSS 固件不同 |
-| 1.0.10 / 2.0.2 / 2.1.2 原包 | 不可直接用于 scv1 | DTB 板型错误（MP03.1 错配；MP02.1 仍有 44 项 GPIO/PHY 差异） |
-| 2.0.x + 适配 DTB | 理论可行，未构建 | 需替换 FIT `fdt@mp03.1` 并重算 FIT hash，验证内核模块兼容 |
-| 官方 Web 刷任意自编包 | 不可能 | RSA-1024 签名 + productId/PN/HwID 校验 |
+| 1.0.12（三台 scv1） | `WTA301scv1` | `0x30101151` |
+| 1.0.18 | `WTA301v1` | `0x30101141` |
+| 1.0.10 | `WTA301v1` | `0x30101041` |
+| 2.0.2 | `WTA301v1` | `0x30101041` |
+| 2.1.2 | `WTA301v1` | `0x30101071` |
 
-## 8. 数据来源与可复现
+`custom_model.xml` 与 OEM 配置差异：
 
-- 拆包/DTB 哈希/rootfs 信息：`tools/firmware_inspect.py`（本仓库提供，见 `docs/07-evidence-index.md`）。
-- 逐包 `oem.xml`、`custom_model.xml`、`etc/build_info.conf` 通过 `unsquashfs` 解出 rootfs 后读取。
-- 原厂 1.0.12 scv1 基线来自三台设备的 mtd5（kernel）与 mtd6（rootfs）备份；二者三台逐字节一致。
+- `custom_model`：1.0.12 = `wta301scv1`；1.0.18 / 1.0.10 / 2.0.2 = `wta301e3tyv1`；2.1.2 = `wta301shv1`。
+- 1.0.12：`oem.xml` 无 `facIp`；reboot/reset/upgrade 超时 45/50/125。
+- 1.0.18：新增 `facIp=192.168.2.1`、`facMask`、`etherPortLayout`、`wanPort*`、`smbCloud*`；超时 105/110/185。
+- 1.0.10：超时 45/50/125；无 `facIp`。
+- 2.0.2 / 2.1.2：`facIp=192.168.2.1`；超时 105/110/185。
+
+- 三台实机 `oem.xml` 的 `prodId=0x30101151`，4 个官方包没有一个等于它。官方 Web 升级器（`dms`）会做
+  productId/PN/HwID 校验，所以这 4 个包在官方 Web 都会被拒。
+- 1.0.18 相对 1.0.12 在 `oem.xml` 中只新增/改动了上表这些字段，`fullName/modelName/modelVer/domainName/oemId` 一致：
+
+```text
+prodId: 0x30101151 → 0x30101141
+rebootTime/resetTime/upgradeTime: 45/50/125 → 105/110/185
+only in 1.0.18: etherPortLayout, facIp=192.168.2.1, facMask,
+                smbCloudSefDomain, smbCloudSrvDomain,
+                wanPortIndexList, wanPortRateDescList, wanPortRateList
+only in 1.0.12: (无)
+```
+
+- `custom_model.xml` 里各包 `hwVersion=1.1`、`cpuModel=IPQ0509`；实际硬件是 IPQ5018（`oem.xml` 的 cpuModel 与实机 SoC 名称不一致是原厂写法/料号差异）。
+
+## 5. DTB 矩阵（决定兼容性的核心）
+
+每个 kernel FIT 含 3 个 FDT：`fdt@mp03.3`、`fdt@mp03.1`、`fdt@mp02.1`，`default=config@mp02.1`。
+实际运行的是 `config@mp03.1`（原厂二级 u-boot 按板型选，不是 FIT default）。
+
+| 节点 | A 组：1.0.12 scv1 / 1.0.18 | B 组：1.0.10 / 2.0.2 / 2.1.2 |
+|---|---|---|
+| `fdt@mp03.3` | `2b963921f063` | `2b963921f063`（各组相同） |
+| `fdt@mp03.1` | `41c65dea7125` | `7b5f60d9818c` |
+| `fdt@mp02.1` | `3dfa08fa5913` | `a82f281822e4` |
+
+完整 md5：
+
+```text
+MP03.3（全部相同） 2b963921f0630a2363a4b12d054e4a81
+A 组 MP03.1        41c65dea7125798c3ad273f2d1136e41
+A 组 MP02.1        3dfa08fa59137b3b2ffd00561895dbf1
+B 组 MP03.1        7b5f60d9818c248995c55ac33bf44f85
+B 组 MP02.1        a82f281822e4ddd9f808e967e9bb0e04
+```
+
+- **1.0.18 的 3 个 DTB 与 1.0.12 逐字节相同**，是唯一与三台 scv1 硬件描述匹配的官方包。
+- 1.0.10 / 2.0.2 / 2.1.2 的 DTB 彼此一致，但属于另一套板型配置。
+
+### 5.1 scv1 `MP03.1` 与 2.0.2 `MP02.1` 的主要差异
+
+2.0.2 三个 DTB 都不同于 scv1；其中 `MP02.1` 与实机功能骨架最接近，但仍有 GPIO/PHY 等差异：
+
+| 项目 | 实机 1.0.12 MP03.1 | 2.0.2 MP02.1 |
+|---|---|---|
+| 根 model | `...IPQ5018/AP-MP03.1` | `...IPQ5018/AP-MP02.1` |
+| switch-reset-gpio | GPIO29 | GPIO26 |
+| WPS / Reset 键 | GPIO31 / GPIO32 | GPIO17 / GPIO20 |
+| PHY reset（mdio@90000） | GPIO39 | 无该属性 |
+| PHY 节点 | phy@0..3（reg 0..3） | 仅 phy@0（reg 4） |
+| UART pinctrl | GPIO20/21（uart0） | GPIO28/29（uart1） |
+| `q6_mem_regions` | `0x4500000`（含第二颗 QCN6122 预留） | `0x3400000`（仅一套） |
+| 额外 pinctrl | 无 btss/audio | `btss_pins`（GPIO4–7）、audio、I2C 改动 |
+| switch LED 极性 | low | high |
+
+而 2.0.2 的 `MP03.1`（u-boot 实际会选中的）错配更严重：`wifi1` disabled、wifi board_id `0x24`、仅 userpd1、
+QCN9000 PCIe 开启、switch-reset GPIO27、WPS/Reset 23/24、无 mesh LED 19、reserved-memory 仅两块。
+因此 **2.0.2 原包不能直接刷 scv1**；要适配需替换 FIT 的 `fdt@mp03.1` 并重算 FIT hash（本次未做）。
+
+### 5.2 其他 DTB 观察
+
+- `MP03.3` 在所有 5 个固件中唯一，特征是 `wifi3@f00000` ok、board_id 0x23/0x60（另一板型），不是 scv1。
+- 1.0.12 的 `MP02.1` 也不是实机板型：双 QCN6122 都 ok、userpd3、dp1+dp2、macmode 0x0f、WPS34/LED30；
+  它只是旧分析报告误当作“实机 A 套”的节点。
+
+## 6. 1.0.18 专题
+
+### 6.1 与 1.0.12 的主要差异
+
+| 项目 | 1.0.12 scv1 | 1.0.18 |
+|---|---|---|
+| 分支 | `WTA301scv1` / `0x30101151` | `WTA301v1` / `0x30101141` |
+| 构建日期 | 2023-12-28（231228） | 2023-06-08（230608，更早） |
+| 默认管理 IP | 无 `facIp`（实机由配置决定） | `oem.xml` 写 `facIp=192.168.2.1` |
+| rootfs 文件 | 1390 inodes，used `0xaadfda` | 1421 inodes，used `0xba51dc`（12,210,652 B） |
+| 文件变化 | 基线 | 337 个文件不同，另有 63 个仅 1.0.12、99 个仅 1.0.18 的条目（`diff -rq`） |
+| 内核模块 | 34 个 `.ko` | 42 个 `.ko` |
+| 插件 | 12 个，2020–2021，含 `wds` | 13 个，2022，含 `multiband_wds` 1.1.8、`wired_extender` 1.0.10 |
+| NSS 固件 | `qca-nss0-retail.bin` md5 `1010192e…` | md5 `0a0d05f0…` |
+| u-boot（包内） | 2023-12-28 / `4ae4df01…` | 2023-06-08 / `a428942b…`（更老，不刷它） |
+| DTB | A 组 | A 组（3 个完全相同） |
+
+### 6.2 1.0.18 根文件系统差异分布
+
+```text
+diff -rq 1.0.12 1.0.18：
+Files differ 337（bin 59, conf 14, ctcap 9, etc 15, ini 2, ipks 3, lib 32, sbin 19, usr 167, web 17）
+Only in 1.0.12：63 项（插件 10 个旧版、旧模块 br_guest_mark/iptv_port_detect/port_bind/
+                sc_iptv_port_detect/url_redirect/wlan_access_mng_notify、旧 iptables 插件等）
+Only in 1.0.18：99 项（新插件 2 个、新模块 8 个、新脚本 telnet_check.sh/eos_enable.sh、
+                新配置模板等）
+```
+
+新增/删除的内核模块（`lib/modules/4.4.60`）：
+
+```text
+仅 1.0.18：br_ap_iptv, br_arp_defense, br_dhcp_filter, br_dhcpv6_filter, br_nd_filter,
+           br_router_iptv, br_storm_control, front_vlan_filter, k_capwap, k_eventMngt,
+           k_mwan_load_balance, k_wlan_assoc_info, wportal ...
+仅 1.0.12：br_guest_mark, iptv_port_detect, port_bind, sc_iptv_port_detect,
+           url_redirect, wlan_access_mng_notify ...
+```
+
+`/etc/modules.d/` 新增：`19-k_eventMngt`、`19-k_wlan_assoc_info`、`99-k_mwan_load_balance`；
+去掉 `80-url_redirect`。
+
+插件清单（文件名 `data/plugin/`）：
+
+```text
+1.0.12（12 个）：
+ddns 1.0.8, dmz 1.0.6, guest_network 1.0.10, ip_mac_bind 1.0.10, permission 1.0.6,
+reboot_timer 1.0.6, virtual_server 1.0.6, wds 1.0.0, wlan_access 1.0.10,
+wlan_isolate 1.0.6, wlan_power 1.0.6, wlan_timer_switch 1.0.6
+
+1.0.18（13 个）：
+ddns 1.0.12, dmz 1.0.12, guest_network 1.1.4, ip_mac_bind 1.0.16,
+multiband_wds 1.1.8, permission 1.0.8, reboot_timer 1.0.6, virtual_server 1.0.14,
+wired_extender 1.0.10, wlan_access 1.1.6, wlan_isolate 1.0.6,
+wlan_power 1.1.2, wlan_timer_switch 1.1.2
+```
+
+### 6.3 “支持易展 2.0”的证据
+
+1.0.18 `bin/dms` 中有 1.0.12 没有的字符串：
+
+```text
+New re is mesh2.0 device, do not send joinRequest for it!
+error code CW_ERROR_MESH2_QUIT
+error code CW_ERROR_MESH2_REJECT
+get mesh2 join type failed
+```
+
+1.0.12 的 `dms` 中没有这些字符串；加上插件差异（`multiband_wds`、`wired_extender`），
+可以认为“1.0.18 属于带易展/Mesh 2.0 逻辑的分支”。但以下仍未知：
+
+- 1.0.18 节点与 1.0.12 节点能否混合组网（可能三台都要升 1.0.18）；
+- 1.0.18 的 `WTA301v1` 用户态在 scv1 的 `factory_info`/prodId 下是否正常；
+- 新 NSS 固件（`0a0d05f0…`）在 RTL8367S 单 QCN6122 上的实际性能/稳定性；
+- 现有 1.0.12 overlay 被 1.0.18 继续挂载时的配置兼容性。
+
+### 6.4 rootfs 体积限制
+
+1.0.18 rootfs `bytes_used=0xba51dc`（12,210,652 B），距 12 MiB 槽上限（12,582,912 B）约 372 KB 余量。
+用 `mksquashfs 4.6.1` 加入 dropbear 重压缩后为 12,685,312 B，超出槽上限 102,400 B。
+因此 1.0.18 实验镜像采用**原样官方 rootfs**，未改内容；SSH 访问依赖现有 overlay。
+
+## 7. 官方 Web 升级器（`dms`）的校验
+
+从 1.0.12 `bin/dms` 的字符串/逻辑确认存在：
+
+```text
+flashCheckRsaSign / rsaVerifySignByBase64EncodePublicKeyBlob
+Check product id failed. / Check pn failed. / Check firmware version error:%d
+Rsa sign check error. / Rsa sign check pass.
+checkHwID / firmware support my HwID
+```
+
+- `conf/flash_sign_pk.pem` 为 148 字节的 Microsoft `PUBLICKEYBLOB`：类型 RSA1、bitlen=1024、pubexp=65537；
+  私钥不在设备里。`conf/priv-key.pem` 是 512-bit 设备身份密钥，不是固件签名私钥。
+- 结论：官方 Web 升级和原厂 failsafe 都要求 TP RSA-1024 签名 + productId/PN/HwID 匹配。
+  **自编/官改包不可能从官方 Web 升级**；“免拆刷机”只能靠已 root 系统内的 mtd 或 TTL u-boot 写非活跃槽。
+
+## 8. 兼容性结论
+
+| 目标 | 结论 | 关键依据 |
+|---|---|---|
+| 三台 scv1 原厂 1.0.12 | 基准 | 运行中；kernel/rootfs/u-boot 三台逐字节一致 |
+| 1.0.18 原样 kernel+rootfs → 非活跃槽 | 引导链可行（修正槽头后）；业务层待验证 | DTB 完全相同；FIT/分区/cmdline 相同；OEM/插件/NSS 固件不同 |
+| 1.0.10 / 2.0.2 / 2.1.2 原包 | 不可直接用于 scv1 | DTB 为 B 组；MP03.1 错配；MP02.1 有 GPIO/PHY 等差异 |
+| 2.0.x + 适配 DTB | 理论可行，未构建 | 需替换 `fdt@mp03.1` 并重算 FIT hash，验证模块兼容 |
+| 官方 Web 刷自编/官改包 | 不可能 | RSA-1024 + productId/PN/HwID |
+
+数据来源：`firmware/` 的 4 个官方包拆包结果、1.0.12 备份、`tools/firmware_inspect.py` 输出、各包 rootfs 的
+`conf/oem.xml` 与 `etc/build_info.conf`。未验证项见 [`07-evidence-index.md`](07-evidence-index.md)。

@@ -1,8 +1,6 @@
 9d0b56bb716823c419accc051165fd488510e906b60ef1ae1ee4f6e1a0e373bb  firmware/WTA301_telecom_v1.1_1.0.18.bin
 514bd40bf80d39cb646c659d7be4935f457ca0f9f351ff63ee4036197fe7cc5e  firmware/scv1-1.0.12-baseline/kernel-1.0.12.fit
 04db547b64dbdac3dce16378c7e013de87aac41d392d7a30f3b61fcc3100e347  firmware/scv1-1.0.12-baseline/rootfs-1.0.12.squashfs
-c87caaa0fb80ce432bba5b3b26492ea0eed3e988e8b5a7f4f8e585de471dd0ba  firmware/source-archives/WTA301_v1.1_1.0.18.7z
-d98289c3ddf8943b17e81cf7f96771c88c5aec257ac147655f5fa37938fcca09  firmware/source-archives/wta301_v1.1_xiaoyi_2.1.2.rar
 80f16358051c8262f494d8b1168dfd346432085f32d421e4b3e4507e6909d373  firmware/wta301e3tymesh3v1_2.0.2.bin
 93e2124da51ce9fb71778e3b56c1fcdec03b81c6e9f841b8d54968bcfab49b4c  firmware/wta301e3tyv1_1.0.10.bin
 e6795a6a6cc6d2e9d7052d7a6e6fd9addc76f25b1ee41d9aafd58c4d8bf6bd85  firmware/wta301shv1_2.1.2_xiaoyi.bin
