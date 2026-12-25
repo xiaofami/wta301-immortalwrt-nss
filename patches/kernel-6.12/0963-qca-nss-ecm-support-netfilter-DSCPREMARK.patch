@@ -65,11 +65,6 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	ecache = tmpl ? nf_ct_ecache_find(tmpl) : NULL;
 --- a/net/netfilter/nf_conntrack_extend.c
 +++ b/net/netfilter/nf_conntrack_extend.c
-@@ -61,3 +61,3 @@
- 	/* remember to add new extensions below */
--	BUILD_BUG_ON(NF_CT_EXT_NUM > 10);
-+	BUILD_BUG_ON(NF_CT_EXT_NUM > 11);
- 
 @@ -23,6 +23,7 @@
  #include <net/netfilter/nf_conntrack_labels.h>
  #include <net/netfilter/nf_conntrack_synproxy.h>
@@ -86,6 +81,11 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +	[NF_CT_EXT_DSCPREMARK] = sizeof(struct nf_ct_dscpremark_ext),
 +#endif
  };
+ 
+@@ -61,3 +61,3 @@
+ 	/* remember to add new extensions below */
+-	BUILD_BUG_ON(NF_CT_EXT_NUM > 10);
++	BUILD_BUG_ON(NF_CT_EXT_NUM > 11);
  
 @@ -87,5 +91,8 @@ static __always_inline unsigned int tota
  #if IS_ENABLED(CONFIG_NET_ACT_CT)
