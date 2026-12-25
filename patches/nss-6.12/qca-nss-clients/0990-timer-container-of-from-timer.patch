@@ -1,0 +1,40 @@
+--- a/netlink/nss_nludp_st.c
++++ b/netlink/nss_nludp_st.c
+@@ -152,7 +152,7 @@
+ static void nss_nludp_st_time_sync_timer_cb(struct timer_list *t)
+ {
+ 	unsigned long next_timer_jiffies;
+-	struct nss_nludp_st_private *priv = timer_container_of(priv, t, time_sync_timer);
++	struct nss_nludp_st_private *priv = from_timer(priv, t, time_sync_timer);
+ 	/*
+ 	 * Check if stop is called or test duration is over.
+ 	 */
+@@ -178,7 +178,7 @@
+  */
+ static void nss_nludp_st_test_duration_timer_cb(struct timer_list *t)
+ {
+-	struct nss_nludp_st_private *priv = timer_container_of(priv, t, test_duration_timer);
++	struct nss_nludp_st_private *priv = from_timer(priv, t, test_duration_timer);
+ 	atomic_set(&priv->disable_time_sync_timer, 1);
+ }
+ 
+--- a/nss_qdisc/nss_qdisc_stats.c
++++ b/nss_qdisc/nss_qdisc_stats.c
+@@ -120,7 +120,7 @@
+  */
+ static void nss_qdisc_stats_get_timer_callback(struct timer_list *tm)
+ {
+-	struct nss_qdisc *nq = timer_container_of(nq, tm, stats_get_timer);
++	struct nss_qdisc *nq = from_timer(nq, tm, stats_get_timer);
+ 	nss_tx_status_t rc;
+ 	struct nss_if_msg nim;
+ 	int msg_type;
+@@ -261,7 +261,7 @@
+  */
+ static void nss_qdisc_stats_sync_restart(struct timer_list *tm)
+ {
+-	struct nss_qdisc_stats_wq *nqsw = timer_container_of(nqsw, tm, stats_get_timer);
++	struct nss_qdisc_stats_wq *nqsw = from_timer(nqsw, tm, stats_get_timer);
+ 	struct nss_qdisc *nq = nqsw->nq;
+ 
+ 	nss_qdisc_stats_queue_delayed_work(nq);

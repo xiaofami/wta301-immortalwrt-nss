@@ -722,7 +722,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		   const struct in6_addr *daddr)
 --- a/net/ipv6/route.c
 +++ b/net/ipv6/route.c
-@@ -197,6 +197,9 @@ static void rt6_uncached_list_flush_dev(
+@@ -196,6 +196,9 @@
  	}
  }
  
@@ -732,10 +732,11 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static inline const void *choose_neigh_daddr(const struct in6_addr *p,
  					     struct sk_buff *skb,
  					     const void *daddr)
-@@ -4622,6 +4625,10 @@ int ipv6_route_ioctl(struct net *net, un
+@@ -4562,6 +4565,11 @@
  		break;
  	}
- 
+ 	rtnl_unlock();
++
 +	if (!err)
 +		atomic_notifier_call_chain(&ip6route_chain,
 +					   (cmd == SIOCADDRT) ? RTM_NEWROUTE : RTM_DELROUTE, &cfg);
@@ -743,7 +744,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	return err;
  }
  
-@@ -5493,11 +5493,17 @@ static int inet6_rtm_delroute(struct sk_buff *skb, struct nlmsghdr *nlh,
+@@ -5589,11 +5597,17 @@
  	}
  
  	if (cfg.fc_mp)
@@ -763,8 +764,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
  
  static int inet6_rtm_newroute(struct sk_buff *skb, struct nlmsghdr *nlh,
-
-@@ -5706,9 +5719,15 @@ static int inet6_rtm_newroute(struct sk_
+@@ -5610,9 +5624,15 @@
  		cfg.fc_metric = IP6_RT_PRIO_USER;
  
  	if (cfg.fc_mp)
@@ -782,7 +782,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
  
  /* add the overhead of this fib6_nh to nexthop_len */
-@@ -6548,6 +6567,20 @@ static int ip6_route_dev_notify(struct n
+@@ -6431,6 +6451,20 @@
  	return NOTIFY_OK;
  }
  

@@ -45,6 +45,7 @@ PACKAGES=(
   package/kernel/qca-dwmac-nss
   package/kernel/qca-dsa-nss
   package/kernel/rtl8367s-nss
+  package/kernel/qca8337-nss
   package/nss/nss-tools
 )
 

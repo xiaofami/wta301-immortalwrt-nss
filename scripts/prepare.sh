@@ -77,6 +77,17 @@ if ! grep -q 'Device/tplink_wta301' "$QCOM/image/ipq50xx.mk"; then
     cat "$ROOT/board/ipq50xx-device.mk" >> "$QCOM/image/ipq50xx.mk"
 fi
 
+log "4b/10 netfilter package deps for NSS DSCPREMARK"
+python3 - "$TREE/package/kernel/linux/modules/netfilter.mk" <<'PYNET'
+import sys
+p=sys.argv[1]; s=open(p).read()
+old="define KernelPackage/ipt-ipopt\n  TITLE:=Modules for matching/changing IP packet options\n  KCONFIG:=$(KCONFIG_IPT_IPOPT)\n  FILES:=$(foreach mod,$(IPT_IPOPT-m),$(LINUX_DIR)/net/$(mod).ko)\n  AUTOLOAD:=$(call AutoProbe,$(notdir $(IPT_IPOPT-m)))\n  $(call AddDepends/ipt)"
+if old in s:
+    new=old.replace("  $(call AddDepends/ipt)", "  $(call AddDepends/ipt,+kmod-nf-conntrack)")
+    open(p,"w").write(s.replace(old,new,1))
+    print("patched ipt-ipopt deps: +kmod-nf-conntrack")
+PYNET
+
 log "5/10 base-files (MAC / caldata / sysupgrade / BDF)"
 BASE=$QCOM/ipq50xx/base-files
 mkdir -p "$BASE/etc/board.d" "$BASE/etc/hotplug.d/firmware" "$BASE/lib/upgrade" \
@@ -121,7 +132,28 @@ cat "$OVERLAY" >> "$DTS/ipq5018-wta301.dts"
 log "9/10 backport NSS 6.18 -> 6.12 patch set"
 bash "$ROOT/scripts/backport-nss.sh" "$TREE" "$KUNCY" | tee "$ROOT/BACKPORT-REPORT.md"
 
+log "9b/10 apply NSS feed 6.12 compatibility patches"
+if [ -d "$ROOT/patches/nss-6.12" ]; then
+    for pkgdir in "$ROOT"/patches/nss-6.12/*; do
+        [ -d "$pkgdir" ] || continue
+        pkg=$(basename "$pkgdir")
+        if [ -d "$TREE/feeds/nss/$pkg/patches" ]; then
+            cp -f "$pkgdir"/*.patch "$TREE/feeds/nss/$pkg/patches/"
+            echo "nss-6.12: patched $pkg"
+        else
+            echo "nss-6.12: WARN feed package $pkg not found" >&2
+        fi
+    done
+fi
+
 log "10/10 defconfig + readiness"
+# Re-seed .config here: step 8 (make target/linux/prepare) runs the build
+# system before the NSS kernel packages exist, which can rewrite .config and
+# silently drop every CONFIG_PACKAGE_* NSS symbol.  Re-applying the full seed
+# after step 9 guarantees the NSS options survive `make defconfig`.
+cp -f "$ROOT/config/hero-2512.config" "$TREE/.config"
+printf "\n" >> "$TREE/.config"
+cat "$ROOT/config/fragment.nss" >> "$TREE/.config"
 (cd "$TREE" && make defconfig)
 {
     echo "# Build readiness"
