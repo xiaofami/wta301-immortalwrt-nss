@@ -89,10 +89,10 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
 @@ -87,5 +91,8 @@ static __always_inline unsigned int tota
  #if IS_ENABLED(CONFIG_NET_ACT_CT)
- 		sizeof(struct nf_conn_act_ct_ext)
+ 		+ sizeof(struct nf_conn_act_ct_ext)
  #endif
 +#ifdef CONFIG_NF_CONNTRACK_DSCPREMARK_EXT
-+		sizeof(struct nf_ct_dscpremark_ext)
++		+ sizeof(struct nf_ct_dscpremark_ext)
 +#endif
  	;
  }
