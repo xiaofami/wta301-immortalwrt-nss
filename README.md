@@ -3,10 +3,12 @@
 > **目标**：为 TP-Link WTA301（IPQ5018 + QCN6122 + RTL8367S，256 MiB RAM / 128 MiB NAND）
 > 构建基于 **ImmortalWrt 官方最新稳定版 `v25.12.2`（Linux 6.12）**、且能驱动 **Qualcomm NSS 硬件卸载**的固件工程。
 >
-> ⚠️ **当前状态：工程骨架与板级文件已就绪；NSS 回移正在云端逐轮验证。**
-> `0956`/`0957`/`0958`/`0958a×2`/`0958b` 已在 CI 上真实应用成功，`0958c` 拆分修正版待验证，
-> `0958d/e`、`0959a/b`、`096x` 与 NSS 用户态包编译还在后面。
-> 每轮细节见 **`BUILD-LOG.md`**；请勿直接刷入编译产物，先按 `BASELINE.md` 完成编译验证与真机测试。
+> ✅ **当前状态（2026-12-25）：本地全量编译通过（`make -j6 V=s` rc=0），已产出 sysupgrade 与 initramfs 镜像，**
+> 静态校验 PASS。细节、镜像 SHA-256 和已知缺口见 **`BUILD-READINESS.md`**，迭代修复记录见 **`BUILD-LOG.md`**。
+> ⏳ 尚未上机：未刷入真机，未验证启动/NSS 实际卸载。**已知限制**：Wi-Fi offload 未编译
+> （`CONFIG_NSS_DRV_WIFIOFFLOAD_ENABLE` 未开，6.12 ath11k 无 `nss_offload` 参数）；RTL8367S 的
+> `tag_rtl8365mb_8021q` / family-D 补丁未回移到 6.12，DSA 交换口预计仍走主机路径。请先按 `BASELINE.md`
+> 与 `FLASH-GUIDE.md` 完成真机验证再依赖。
 
 ## 为什么是「6.12 回移」
 
@@ -69,8 +71,23 @@
 bash scripts/prepare.sh
 cat BACKPORT-REPORT.md          # 逐条看 6.12 补丁冲突
 cd build/immortalwrt && make -j$(nproc)
-bash ../scripts/verify-image.sh bin/targets/qualcommax/ipq50xx/*wta301*sysupgrade.bin
+bash ../scripts/verify-image.sh bin/targets/qualcommax/ipq50xx/*wta301*sysupgrade.bin \
+     build_dir/target-aarch64_cortex-a53_musl/root-qualcommax
 ```
+
+### 2b. 离线编译（Linux 开发机断网）
+
+离线 tar 包内已带好 `build/immortalwrt`（含 `feeds/`、`feeds.conf.default`、最终 `.config`、`dl/` 678 MB 全部源码包）、
+`build/kuncy7`、`build/hero`、`patches/` 与构建日志/固件。解包后直接：
+
+```bash
+cd <解包目录>/repo/build/immortalwrt
+make -j$(nproc) V=s            # 不要先跑 feeds update / prepare.sh，离线只需本地已有文件
+```
+
+若改了 `board/bdf/`（换另外两台的 ART BDF），把新 BDF 拷到
+`build/immortalwrt/target/linux/qualcommax/ipq50xx/base-files/lib/firmware/ath11k/{IPQ5018,QCN6122}/hw1.0/board-2.bin`
+后重新 `make target/linux/install`（或 `make -j$(nproc)`）即可，不需要网络。
 
 ### 3. 换到另外两台机器
 

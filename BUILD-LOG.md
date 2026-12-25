@@ -9,10 +9,14 @@
 |---|---|
 | 工程骨架 / 板级文件 / BDF（r1 ART 生成） | ✅ 就绪 |
 | 6.12 基座（0920-0926 uniphy/dwmac/realktek DSA） | ✅ 全部成功应用 |
-| feeds（LuCI/packages + nss feed 全套注册） | ✅ 已修复（`feeds update -a`） |
-| NSS 内核补丁回移 | 🟡 `0956` `0957` `0958` `0958a×2` `0958b` 已过；**`0958c` 拆分修正版待 CI 验证**（本地模拟 7/7 hunk OK）；`0958d/e` `0959a/b` `096x` 待验证 |
-| toolchain 缓存 | ✅ 已命中（第二轮起每轮省 ~45min） |
-| 可刷固件 | ⏳ 未产出 |
+| feeds（packages/luci 等钉 `openwrt-25.12` + nss feed 全套注册） | ✅ 已修复（`feeds update -a`） |
+| NSS 内核补丁回移（0920-0969） | ✅ 全部应用并编译通过（部分 fuzz/offset，见 `BACKPORT-REPORT.md`） |
+| NSS 用户态包（drv/ecm/clients/qca8337-nss/nss-tools） | ✅ 编译进镜像（manifest 252 包） |
+| 本地整包 `make -j6 V=s` | ✅ `rc=0`（2026-12-25，`logs/build10.log`） |
+| 可刷固件 | ✅ 已产出（sysupgrade 17,121,563 B + initramfs 16,899,012 B；静态校验 PASS） |
+| 真机启动 / NSS 实际卸载 | ⏳ 未上机 |
+
+本地构建结果与已知缺口（Wi-Fi offload 未编译、RTL8365S tag_8021q 未回移）见 `BUILD-READINESS.md`。
 
 ## 云编译使用
 
@@ -68,6 +72,32 @@ gh run download <run-id> -n wta301-immortalwrt-nss   # 拉固件产物（成功�
   2. 模拟树构建移到补丁复制之后（R5 的教训）。
 - 预期：过了 `0958c` 之后下一个候选失败点是 `0958d`（`stmmac_get_stats64`/`xsk_wakeup`）
   和 `0959a/b`（net/dsa tag_8021q）。
+
+### R7–R10（本地编译，2026-12-25，✅ `make -j6 V=s` rc=0）
+
+在机械盘上的 Lima VM 里用本地缓存做全量编译，逐轮修到出包：
+
+- **R7**：`0960` 补丁的 `net/ipv6/route.c` 5 个 hunk 全部按 6.12.103 重写（旧版 fuzz 错位导致
+  `'cmd' undeclared`，且 hunk #4/#5 丢失）；`prepare.sh` 在 step 10 前重新灌 `.config` + `fragment.nss`
+  （`make target/linux/prepare` 曾把 NSS 符号静默丢掉）；新增 step 9b 把 `patches/nss-6.12/` 覆盖补丁拷进
+  `feeds/nss/<pkg>/patches/`；`backport-nss.sh` 补上 `package/kernel/qca8337-nss`
+  （`nss-tools-dwmac` 依赖 `kmod-qca8337-nss`）。
+- **R8**：`feeds.conf.default` 全部钉到 `openwrt-25.12`（原 master feed 的
+  `ucode-2026.01.16` 与 `luci-base` 的 `ucode>=2026.02.27` 冲突）；`patches/nss-6.12/` 修复
+  `qca-nss-drv` 的 6.12 skb recycle 版本守卫和 `qca-nss-clients` 在 6.12 上不存在的
+  `timer_container_of`；`prepare.sh` 自动给 `kmod-ipt-ipopt` 加 `+kmod-nf-conntrack`
+  （`0963` 让 `xt_DSCP.ko` 依赖 `nf_conntrack`）。
+- **R9**：DTS 打包失败：kuncy7 6.18 树的 `ipq5018-ess.dtsi` 覆盖了 6.12 版本，缺少
+  `dt-bindings/net/qcom-ipq-ess.h` 导致 `MAC_MODE_SGMII_CHANNEL0` 未定义；`prepare.sh` 在叠加后
+  `git checkout` 恢复 6.12 的 `target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/`。
+  随后 WTA301 自己的 DTB 报 `ipq5018-wta301.dts:644` 语法错误：6.12 的 `ipq5018.dtsi`
+  `reserved-memory` 节点没有 label，追加的 `&reserved-memory` 引用改为路径引用
+  `&{/reserved-memory}`（`board/nss-region-no-label.dtsi`）。
+- **R10**：`make -j6 V=s` rc=0，生成 sysupgrade（tar：FIT kernel + squashfs rootfs）和 initramfs FIT；
+  `scripts/verify-image.sh` 也一并修了（原先只认 FIT，误判 sysupgrade tar；ECM 模块名是 `ecm.ko`），
+  两个产物静态校验 PASS。
+- **仍未验证**：真机刷写/启动/NSS 实际卸载/Wi-Fi offload。已知缺口见 `BUILD-READINESS.md`
+  与 `BACKPORT-REPORT.md`。
 
 ## 回家继续清单
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Read-only sanity checks for a built WTA301 + NSS image.
-# Usage: bash scripts/verify-image.sh <built-sysupgrade-or-factory-bin> [rootfs-dir]
+# Usage: bash scripts/verify-image.sh <built-sysupgrade-or-initramfs.itb> [rootfs-dir]
 set -uo pipefail
 
-IMG=${1:?usage: verify-image.sh <image.bin> [rootfs-dir]}
+IMG=${1:?usage: verify-image.sh <image> [rootfs-dir]}
 ROOTFS=${2:-}
 FAIL=0
 
@@ -16,19 +16,43 @@ check() {
     fi
 }
 
+has_magic() {
+    [ -f "$1" ] && [ "$(od -An -tx1 -N4 "$1" | tr -d ' \n')" = "$2" ]
+}
+
 echo "== Image: $IMG =="
 check "file exists and non-empty" '[ -s "$IMG" ]'
 if [ -f "$IMG" ]; then
     echo "  size: $(stat -c %s "$IMG") bytes"
     echo "  md5 : $(md5sum "$IMG" | cut -d' ' -f1)"
-    check "FIT magic d00dfeed present" '[ "$(od -An -tx1 -N4 "$IMG" | tr -d " \n")" = "d00dfeed" ]'
+
+    if has_magic "$IMG" d00dfeed; then
+        echo "  format: FIT image"
+        check "FIT magic d00dfeed present" 'true'
+    elif tar -tf "$IMG" >/dev/null 2>&1; then
+        echo "  format: sysupgrade tar"
+        check "sysupgrade tar is readable" 'true'
+        check "sysupgrade contains kernel" 'tar -tf "$IMG" | grep -qE "(^|/)kernel$"'
+        check "sysupgrade contains rootfs" 'tar -tf "$IMG" | grep -qE "(^|/)root$"'
+        check "sysupgrade contains CONTROL" 'tar -tf "$IMG" | grep -qE "(^|/)CONTROL$"'
+        tmp=$(mktemp -d)
+        tar -xf "$IMG" -C "$tmp" 2>/dev/null
+        k=$(find "$tmp" -type f -name kernel | head -1)
+        r=$(find "$tmp" -type f -name root | head -1)
+        check "kernel is FIT (d00dfeed)" 'has_magic "$k" d00dfeed'
+        check "root is squashfs (hsqs)" 'has_magic "$r" 68737173'
+        rm -rf "$tmp"
+    else
+        echo "  format: unknown"
+        check "FIT magic d00dfeed present" 'false'
+    fi
 fi
 
 if [ -n "${ROOTFS:-}" ] && [ -d "$ROOTFS" ]; then
     echo "== Rootfs: $ROOTFS =="
     check "qca-nss-drv.ko present" 'find "$ROOTFS" -name "qca-nss-drv.ko" | grep -q .'
     check "qca-dwmac-nss.ko present" 'find "$ROOTFS" -name "qca-dwmac-nss.ko" | grep -q .'
-    check "qca-nss-ecm.ko present" 'find "$ROOTFS" -name "qca-nss-ecm.ko" | grep -q .'
+    check "ecm.ko present" 'find "$ROOTFS" -name "ecm.ko" | grep -q .'
     check "qca-nss0-retail.bin present" 'find "$ROOTFS" -name "qca-nss0-retail.bin" | grep -q .'
     check "IPQ5018 board-2.bin present" '[ -s "$ROOTFS/lib/firmware/ath11k/IPQ5018/hw1.0/board-2.bin" ]'
     check "QCN6122 board-2.bin present" '[ -s "$ROOTFS/lib/firmware/ath11k/QCN6122/hw1.0/board-2.bin" ]'

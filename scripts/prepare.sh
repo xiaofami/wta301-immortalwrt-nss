@@ -41,6 +41,13 @@ log "3/10 board 6.12 drivers, patches, config-default"
 # (dwmac-ipq5018, 6.12-fixed pcs-qca-uniphy, realtek DSA split, WTA301 DTS)
 cp -a "$ROOT/files/." "$QCOM/files/"
 
+# Keep ImmortalWrt 6.12 target DTS files: kuncy7 6.18 tree overwrites
+# ipq5018-ess.dtsi etc. with versions missing required includes
+# (dt-bindings/net/qcom-ipq-ess.h), leaving MAC_MODE_* undefined.
+if git -C "$TREE" rev-parse --git-dir >/dev/null 2>&1; then
+    git -C "$TREE" checkout -- target/linux/qualcommax/files/arch/arm64/boot/dts/qcom/
+fi
+
 # fwnode-PCS framework + phylink enhancements (737-01..07, 704, 650-653/702):
 # provides linux/pcs/pcs-provider.h and the phylink hooks the 6.18-era
 # pcs-qca-uniphy driver needs; taken from OpenWrt v25.12.6 where the same
