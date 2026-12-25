@@ -139,7 +139,8 @@ r1 的 mtd13 头，输出槽镜像与分件；脚本中路径为研究环境绝�
   - **未在真机上实际执行过该工具**，只做了 ELF/依赖/符号层面的兼容性检查。若真机无法运行，不要改用 `dd` 写 flash。
 - `bootflag_01.bin` / `bootflag_02.bin`：128 KiB，前 8 字节分别为 `55 AA 42 46 00 00 00 01/02`，其余 0xFF；
   与原厂 mtd14 备份格式一致（sha256 `9854f0ec…` / `757576cf…`）。
-- 工具与全部分件的 SHA-256 记录见 `official-mod/SHA256SUMS.txt` 与 `docs/07-evidence-index.md`。
+- 工具的 SHA-256 见 `official-mod/tools/SHA256SUMS.txt`；官改成品/分件的校验值见 `docs/07-evidence-index.md` §3.2
+  （成品未随仓库分发）。
 - 命令语法：`mtd -f -e <device> write <imagefile> <device>`（`-e` 先擦除指定设备，`-f` 跳过 TRX 头检查）。
 
 ### 7.2 逐台矩阵（必须以现场实测为准）

@@ -15,7 +15,7 @@
 | `source-archives/wta301_v1.1_xiaoyi_2.1.2.rar` | 2.1.2 小翼管家原始压缩包（内含同 md5 的 bin） |
 | `scv1-1.0.12-baseline/kernel-1.0.12.fit` | 三台 scv1 原厂 1.0.12 的 kernel FIT（mtd5，4 MiB，三台逐字节相同） |
 | `scv1-1.0.12-baseline/rootfs-1.0.12.squashfs` | 三台 scv1 原厂 1.0.12 的 rootfs（mtd6，12 MiB，三台逐字节相同） |
-| `MD5SUMS.txt` / `SHA256SUMS.txt` | 本目录所有文件的校验值 |
+| `MD5SUMS.txt` / `SHA256SUMS.txt` | 本目录所有数据文件的校验值（路径相对仓库根目录；在仓库根目录执行 `sha256sum -c firmware/SHA256SUMS.txt`） |
 | `../tools/firmware_inspect.py` | 官方容器拆包/查看工具（u-boot、FIT、DTB md5、rootfs 信息） |
 
 详细逐包分析见 [`../docs/02-firmware-branches.md`](../docs/02-firmware-branches.md)。
