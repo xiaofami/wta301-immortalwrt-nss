@@ -24,6 +24,15 @@ log "1/10 checkout baselines"
 log "2/10 feeds (ImmortalWrt + kuncy7 IPQ5018 NSS feed)"
 cp -f "$ROOT/feeds.conf.default" "$TREE/feeds.conf.default"
 
+# Optional: China mirror for the dl/ source-package directory. Local builds on
+# a slow uplink should export DL_MIRROR_CN=1; GitHub Actions runners leave it
+# unset (they pull from upstream at LAN speed).
+if [ "${DL_MIRROR_CN:-0}" = "1" ]; then
+    sed -i 's|https://sources.openwrt.org|https://mirror.nju.edu.cn/openwrt/sources https://mirrors.ustc.edu.cn/openwrt/sources|g' \
+        "$TREE/include/download.mk" 2>/dev/null || true
+    echo "dl mirror: CN (nju/ustc openwrt sources)"
+fi
+
 log "3/10 board 6.12 drivers, patches, config-default"
 # kuncy7 files overlay first (nf_conntrack_dscpremark_ext.c/.h, 6.18 pcs-qca-uniphy, ...)
 [ -d "$KUNCY/target/linux/qualcommax/files" ] && \

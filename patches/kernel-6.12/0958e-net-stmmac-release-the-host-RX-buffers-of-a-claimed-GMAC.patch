@@ -50,7 +50,7 @@ Signed-off-by: Vadim Deiss <letechnarb@gmail.com>
  	struct rtnl_link_stats64 dp_stats;	/* owner traffic of finished claims */
 --- a/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
 +++ b/drivers/net/ethernet/stmicro/stmmac/stmmac_main.c
-@@ -2405,6 +2405,10 @@
+@@ -2405,6 +2405,8 @@
  		t[i] += f[i];
  }
  
