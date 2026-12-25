@@ -1,16 +1,14 @@
-# >>> wta301 (v25.12.6) begin >>>
-# TP-Link WTA301 v1.1 (China Telecom "天翼" AX3000)
+# >>> wta301 (v25.12.2) begin >>>
+# TP-Link WTA301 v1.1 (China Telecom "天翼" AX3000), scv1 hardware
 #   SoC    : IPQ5018 (2x Cortex-A53), 256 MiB DDR3, 128 MiB SPI-NAND (GD5F1GQ5REYIG)
-#   Switch : Realtek RTL8367S, 5x GE, SGMII 1G trunk to gmac1 (mainline DWMAC + UNIPHY PCS)
-#   WiFi   : IPQ5018 internal 2.4 GHz + QCN6122 5 GHz, both as WCSS user PDs (no PCIe)
+#   Switch : Realtek RTL8367S (family C, rtl8367sc_gsw in stock), 5x GE
+#   WiFi   : IPQ5018 internal 2.4 GHz + single QCN6122 5 GHz (WCSS MPD, no PCIe)
 #
-# Deliberately NOT derived from the TP-Link Archer AX55/AX53/EX511 device blocks:
-# those are UBI layouts ($(call Device/UbiFit) + KERNEL_IN_UBI := 1).  This board
-# has raw fixed partitions, kernel and rootfs in separate NAND areas, and the
-# stock u-boot loads a FIT straight out of the kernel partition.
+# Hardware GPIO/pinmux is taken from the three live scv1 units (stock 1.0.12
+# AP-MP03.1 DT + read-only on-device survey): UART gpio20/21 blsp0_uart0,
+# keys gpio31/32, mesh LED gpio19, RTL8367S reset gpio29, PHY reset gpio39.
 #
-# Factory geometry (from the 512-byte TP header at 0x04800000 / 0x00800000 of
-# work/backup/flash_full_128M.bin, byte-identical to the partition table):
+# Factory geometry (from the 512-byte TP header at 0x04800000 / 0x00800000):
 #   kernel 0x4880000, declared 0x400000, real cap 0x740000 (must end before
 #   rootfs at 0x4fc0000)  |  rootfs 0x4fc0000, 0xc00000
 #
@@ -22,22 +20,31 @@ define Device/tplink_wta301
 	DEVICE_VENDOR := TP-Link
 	DEVICE_MODEL := WTA301
 	DEVICE_DTS := ipq5018-wta301
-	# The stock image and this board's u-boot both select the IPQ5018/AP-MP02.1
-	# machine configuration, i.e. the FIT config node must keep this exact name.
-	DEVICE_DTS_CONFIG := config@mp02.1
+	# Real scv1 units run AP-MP03.1 and the stock U-Boot selects the FIT
+	# configuration named config@mp03.1.  Images built for the HeRockOne
+	# ubootkit / older tooling expect config@mp02.1.  Ship both names sharing
+	# the same kernel + DTB, with config@mp03.1 as the default.
+	DEVICE_DTS_CONFIG := config@mp03.1
+	DEVICE_DTS_CONFIG_ALIASES := config@mp02.1
 	SOC := ipq5018
 	BLOCKSIZE := 128k
 	PAGESIZE := 2048
 	NAND_SIZE := 128m
 	KERNEL_SIZE := 7424k
 	SUPPORTED_DEVICES += wta301
-	# No ipq-wifi-* subpackage: this board is not in the upstream ipq-wifi
-	# database, and the two board-2.bin containers are shipped through
-	# ipq50xx/base-files/lib/firmware/ath11k (byte-identical to the ones the
-	# S7 build proved on this hardware, md5 78f5b21b… / e4904f13…).
+	# WTA301 has no USB port and a fixed-frequency CPU (no cpufreq scaling):
+	# strip the target default USB / automount / cpufreq packages so the
+	# rootfs squashfs stays inside the 12 MiB (0xc00000) rootfs partition.
+	# automount alone pulls e2fsprogs + ext4/exfat/vfat/ntfs3 + USB storage.
 	DEVICE_PACKAGES := \
 		ath11k-firmware-ipq5018-qcn6122 \
-		kmod-dsa-rtl8365mb
+		kmod-dsa-rtl8365mb \
+		-automount \
+		-luci-app-cpufreq \
+		-kmod-usb3 \
+		-kmod-usb-dwc3 \
+		-kmod-usb-dwc3-qcom \
+		-losetup
 endef
 TARGET_DEVICES += tplink_wta301
-# <<< wta301 (v25.12.6) end <<<
+# <<< wta301 end <<<

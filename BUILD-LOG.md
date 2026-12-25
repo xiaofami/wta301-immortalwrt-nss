@@ -11,10 +11,11 @@
 | 6.12 基座（0920-0926 uniphy/dwmac/realktek DSA） | ✅ 全部成功应用 |
 | feeds（packages/luci 等钉 `openwrt-25.12` + nss feed 全套注册） | ✅ 已修复（`feeds update -a`） |
 | NSS 内核补丁回移（0920-0969） | ✅ 全部应用并编译通过（部分 fuzz/offset，见 `BACKPORT-REPORT.md`） |
-| NSS 用户态包（drv/ecm/clients/qca8337-nss/nss-tools） | ✅ 编译进镜像（manifest 252 包） |
-| 本地整包 `make -j6 V=s` | ✅ `rc=0`（2026-12-25，`logs/build10.log`） |
-| 可刷固件 | ✅ 已产出（sysupgrade 17,121,563 B + initramfs 16,899,012 B；静态校验 PASS） |
-| 真机启动 / NSS 实际卸载 | ⏳ 未上机 |
+| NSS 用户态包（drv/ecm/clients/qca8337-nss/nss-tools） | ✅ 编译进镜像（manifest 224 包，已瘦身） |
+| 本地整包 `make -j6 V=s` | ✅ `rc=0`（2026-12-25 build11，`logs/build11.log`） |
+| 可刷固件（scv1 适配版） | ✅ sysupgrade 16,077,083 B + initramfs 15,811,672 B；静态校验 PASS |
+| DTS / FIT / rootfs 刷前阻塞项 | ✅ scv1 GPIO 适配、FIT 双配置、rootfs 11,764,736 B（余量 818,176 B） |
+| 真机启动 / NSS 实际卸载 | ⏳ 未上机（先 r1 + TTL/kit 验证） |
 
 本地构建结果与已知缺口（Wi-Fi offload 未编译、RTL8365S tag_8021q 未回移）见 `BUILD-READINESS.md`。
 
@@ -98,6 +99,31 @@ gh run download <run-id> -n wta301-immortalwrt-nss   # 拉固件产物（成功�
   两个产物静态校验 PASS。
 - **仍未验证**：真机刷写/启动/NSS 实际卸载/Wi-Fi offload。已知缺口见 `BUILD-READINESS.md`
   与 `BACKPORT-REPORT.md`。
+
+### R11（2026-12-25，刷前 4 个硬阻塞修复 + 重编，✅ `make -j6 V=s` rc=0）
+
+根据 `/139/WTA301-backup/onddevice/` 三台实机只读调查与刷前核对结果：
+
+- **DTS scv1 适配**：UART 改为 gpio20/21 `blsp0_uart0`（原为 S7 的 gpio28/29 `blsp0_uart1`）；
+  Reset/WPS 按键改为 gpio32/gpio31；LED 只保留已确认的 gpio19 `green:system`（去掉未确认的
+  gpio10/11/13/38，`90_wta301` 去掉对应 netdev trigger）；GPIO29（RTL8367S 复位，高有效）与
+  GPIO39（PHY 复位，高有效）用 gpio-hog 保持低电平释放，不再把 GPIO29 当 UART TX；MDIO 36/37
+  驱动强度/上拉按 stock `mdio_pinmux`。
+- **FIT 双配置**：新增可复现补丁 `patches/build/0001-mkits-support-extra-fit-configs.patch`
+  （`scripts/mkits.sh` + `include/image-commands.mk` + `include/image.mk`），设备定义
+  `DEVICE_DTS_CONFIG := config@mp03.1`、`DEVICE_DTS_CONFIG_ALIASES := config@mp02.1`；
+  `mkimage -l` 确认默认 `config@mp03.1`，同时含 `config@mp02.1`，兼容原厂 u-boot 与 HeRockOne kit。
+- **rootfs 瘦身**：WTA301 无 USB、CPU 定频——`board/ipq50xx-device.mk` 加负包并从
+  `config/fragment.nss` 禁用 automount（及其 e2fsprogs/ext4/exfat/vfat/ntfs3/USB-storage/block-mount
+  依赖链）、kmod-usb3/dwc3/xhci、losetup、cpufreq 及 LuCI、Argon 主题。manifest 252 → 224 包，
+  rootfs squashfs 12,796,928 → **11,764,736 B**（0xc00000 = 12,582,912，余量 818,176 B）。
+- **重出包**：`build11.log` rc=0；sysupgrade 16,077,083 B（sha256 `40f9686c…`）、initramfs 15,811,672 B；
+  `scripts/verify-image.sh` 增加 kernel/rootfs 分区上限和 FIT 双配置检查，全部 PASS。
+- **FLASH-GUIDE 槽位逻辑修正**：OpenWrt 固定高槽 A；kit/二级 u-boot 先试高槽；
+  r1（flag=01）可直接写高槽；master/r2（flag=02）必须先切低槽原厂（`setflag --value 1`）→ 写高槽 →
+  切回 02（`setflag --value 2`）；不能只写低槽。首次验证顺序：先 r1 + TTL/kit，master/r2 用各自 ART BDF。
+- **仍未验证**：真机上电/串口/按键/LED/DSA/NSS 实际卸载；Wi-Fi offload 未编入；RTL8367S family C
+  的 tag_8021q/family-D 补丁仍未回移。
 
 ## 回家继续清单
 

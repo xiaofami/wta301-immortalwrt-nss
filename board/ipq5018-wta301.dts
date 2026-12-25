@@ -6,6 +6,24 @@
  * Switch:  Realtek RTL8367S, 5x GE front jacks, SGMII 1G trunk to gmac1
  * WiFi:    IPQ5018 internal 2.4 GHz + QCN6122 5 GHz (WCSS MPD, no PCIe)
  *
+ * SCV1 HARDWARE ADAPTATION (2026-12-25, from three live units):
+ * The three scv1 units run stock 1.0.12 with the AP-MP03.1 DT.  Read-only
+ * device-tree survey + runtime evidence pin the scv1 wiring:
+ *   - UART0 (serial@78af000): gpio20 (RX) / gpio21 (TX), function
+ *     "blsp0_uart0" (stock blsp0_uart_pins; NOT the S7 gpio28/29 UART1 pair)
+ *   - keys: reset = gpio32, WPS = gpio31 (stock button_pins)
+ *   - system/mesh LED: gpio19 (stock mesh_led_pin); no other LED GPIO is
+ *     described by the scv1 DT and /sys/class/leds is empty on stock, so
+ *     only gpio19 is exported here.
+ *   - RTL8367S switch reset = gpio29, active high (stock rtl-instace
+ *     switch-reset-gpio); PHY reset = gpio39, active high (stock mdio@90000
+ *     phy-reset-gpio).  Mainline rtl8365mb/mdio-ipq4019 have no consumer
+ *     for these vendor properties, so both are held deasserted (low) with
+ *     gpio-hog.  GPIO29 must never be muxed as UART TX on this board.
+ *   - MDIO pins: gpio36 = MDC, gpio37 = MDIO (stock mdio_pinmux);
+ *     mdio0 internal GE PHY is at address 7 (stock mdio@88000 phy@0/reg 7).
+ * WiFi (single QCN6122, BDF, addresses, PD1/PD2) matches the stock MP03.1 DT.
+ *
  * PROVENANCE - read before editing.
  *
  * Every value below was taken from the device tree of a WTA301 that boots and
@@ -135,16 +153,16 @@
 		pinctrl-0 = <&button_pins>;
 		pinctrl-names = "default";
 
-		/* stock pinctrl "button_pins": wps=gpio17, reset=gpio20 */
+		/* scv1 stock pinctrl "button_pins": wps=gpio31, reset=gpio32 */
 		key-reset {
 			label = "reset";
-			gpios = <&tlmm 20 GPIO_ACTIVE_LOW>;
+			gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_RESTART>;
 		};
 
 		key-wps {
 			label = "wps";
-			gpios = <&tlmm 17 GPIO_ACTIVE_LOW>;
+			gpios = <&tlmm 31 GPIO_ACTIVE_LOW>;
 			linux,code = <KEY_WPS_BUTTON>;
 		};
 	};
@@ -155,33 +173,15 @@
 		pinctrl-names = "default";
 
 		/*
-		 * The stock firmware drives the LEDs from userspace (dms), so
-		 * /sys/class/leds was empty and the mapping comes from
-		 * /sys/kernel/debug/gpio plus the stock pinctrl node names.
+		 * On the scv1 stock DT the only LED pin is mesh_led_pin=gpio19;
+		 * /sys/class/leds is empty because the stock userspace drives
+		 * it directly.  The other S7 LED GPIOs (10/11/13/38) are NOT
+		 * confirmed on scv1 and gpio10-13 are muxed to blsp0_spi in the
+		 * stock pinctrl, so do not claim them here.
 		 */
 		led_system: led-19 {
 			label = "green:system";
 			gpios = <&tlmm 19 GPIO_ACTIVE_LOW>;
-		};
-
-		led-10 {
-			label = "green:lan";
-			gpios = <&tlmm 10 GPIO_ACTIVE_LOW>;
-		};
-
-		led-11 {
-			label = "green:wan";
-			gpios = <&tlmm 11 GPIO_ACTIVE_LOW>;
-		};
-
-		led-13 {
-			label = "green:wlan2g";
-			gpios = <&tlmm 13 GPIO_ACTIVE_LOW>;
-		};
-
-		led-38 {
-			label = "green:wlan5g";
-			gpios = <&tlmm 38 GPIO_ACTIVE_LOW>;
 		};
 	};
 
@@ -559,15 +559,16 @@
 
 &tlmm {
 	button_pins: button-state {
+		/* scv1 stock button_pins: wps=gpio31, reset=gpio32 */
 		wps_button {
-			pins = "gpio17";
+			pins = "gpio31";
 			function = "gpio";
 			drive-strength = <8>;
 			bias-disable;
 		};
 
 		reset_button {
-			pins = "gpio20";
+			pins = "gpio32";
 			function = "gpio";
 			drive-strength = <8>;
 			bias-disable;
@@ -575,64 +576,61 @@
 	};
 
 	led_pins: led-state {
+		/* scv1 stock system_led_pins/mesh_led_pin = gpio19 only */
 		led_system_pin {
 			pins = "gpio19";
 			function = "gpio";
 			drive-strength = <8>;
 			bias-disable;
 		};
-
-		led_lan_pin {
-			pins = "gpio10";
-			function = "gpio";
-			drive-strength = <8>;
-			bias-disable;
-		};
-
-		led_wan_pin {
-			pins = "gpio11";
-			function = "gpio";
-			drive-strength = <8>;
-			bias-disable;
-		};
-
-		led_2g_pin {
-			pins = "gpio13";
-			function = "gpio";
-			drive-strength = <8>;
-			bias-disable;
-		};
-
-		led_5g_pin {
-			pins = "gpio38";
-			function = "gpio";
-			drive-strength = <8>;
-			bias-disable;
-		};
 	};
 
-	/* stock "mdio_pinmux": gpio36=mdc, gpio37=mdio */
+	/*
+	 * scv1 stock rtl-instace switch-reset-gpio = gpio29 (active high) and
+	 * mdio@90000 phy-reset-gpio = gpio39 (active high).  Mainline has no
+	 * driver that consumes these vendor properties; keep both deasserted
+	 * (low) instead of leaving them floating or reusing gpio29 as UART.
+	 */
+	rtl8367s_reset_hog: rtl8367s-reset-hog {
+		gpio-hog;
+		gpios = <29 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "rtl8367s-reset";
+	};
+
+	rtl8367s_phy_reset_hog: rtl8367s-phy-reset-hog {
+		gpio-hog;
+		gpios = <39 GPIO_ACTIVE_HIGH>;
+		output-low;
+		line-name = "rtl8367s-phy-reset";
+	};
+
+	/* stock "mdio_pinmux": gpio36=mdc (2mA), gpio37=mdio (4mA), pull-up */
 	mdio1_pins: mdio-state {
 		mdc-pins {
 			pins = "gpio36";
 			function = "mdc";
-			drive-strength = <8>;
+			drive-strength = <2>;
 			bias-pull-up;
 		};
 
 		mdio-pins {
 			pins = "gpio37";
 			function = "mdio";
-			drive-strength = <8>;
+			drive-strength = <4>;
 			bias-pull-up;
 		};
 	};
 
-	/* stock "blsp0_uart_pins": gpio28=rx, gpio29=tx, blsp0_uart1 */
+	/*
+	 * scv1 stock "blsp0_uart_pins": gpio20=rx, gpio21=tx, blsp0_uart0.
+	 * The console is still serial@78af000 (mainline label blsp1_uart1,
+	 * aliases serial0); only the pin mux differs from the S7 board.
+	 */
 	serial_0_pins: serial0-state {
 		mux {
-			pins = "gpio28", "gpio29";
-			function = "blsp0_uart1";
+			pins = "gpio20", "gpio21";
+			function = "blsp0_uart0";
 			drive-strength = <8>;
 			bias-disable;
 		};

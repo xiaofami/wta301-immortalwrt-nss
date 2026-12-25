@@ -29,6 +29,8 @@ if [ -f "$IMG" ]; then
     if has_magic "$IMG" d00dfeed; then
         echo "  format: FIT image"
         check "FIT magic d00dfeed present" 'true'
+        check "FIT has config@mp03.1" 'grep -aq "config@mp03.1" "$IMG"'
+        check "FIT has config@mp02.1" 'grep -aq "config@mp02.1" "$IMG"'
     elif tar -tf "$IMG" >/dev/null 2>&1; then
         echo "  format: sysupgrade tar"
         check "sysupgrade tar is readable" 'true'
@@ -41,6 +43,10 @@ if [ -f "$IMG" ]; then
         r=$(find "$tmp" -type f -name root | head -1)
         check "kernel is FIT (d00dfeed)" 'has_magic "$k" d00dfeed'
         check "root is squashfs (hsqs)" 'has_magic "$r" 68737173'
+        check "kernel fits 0x740000 partition" '[ -n "$k" ] && [ "$(stat -c %s "$k")" -le 7602176 ]'
+        check "rootfs fits 0xc00000 partition" '[ -n "$r" ] && [ "$(stat -c %s "$r")" -le 12582912 ]'
+        check "FIT has config@mp03.1" 'grep -aq "config@mp03.1" "$k"'
+        check "FIT has config@mp02.1" 'grep -aq "config@mp02.1" "$k"'
         rm -rf "$tmp"
     else
         echo "  format: unknown"

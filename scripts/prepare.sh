@@ -33,6 +33,18 @@ if [ "${DL_MIRROR_CN:-0}" = "1" ]; then
     echo "dl mirror: CN (nju/ustc openwrt sources)"
 fi
 
+
+log "2b/10 local build-system patches (FIT multi-config)"
+for p in "$ROOT"/patches/build/*.patch; do
+    [ -f "$p" ] || continue
+    if (cd "$TREE" && git apply --reverse --check "$p") >/dev/null 2>&1; then
+        echo "build-patch: already applied $(basename "$p")"
+    else
+        (cd "$TREE" && git apply "$p")
+        echo "build-patch: applied $(basename "$p")"
+    fi
+done
+
 log "3/10 board 6.12 drivers, patches, config-default"
 # kuncy7 files overlay first (nf_conntrack_dscpremark_ext.c/.h, 6.18 pcs-qca-uniphy, ...)
 [ -d "$KUNCY/target/linux/qualcommax/files" ] && \

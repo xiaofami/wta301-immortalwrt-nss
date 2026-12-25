@@ -3,8 +3,12 @@
 > **目标**：为 TP-Link WTA301（IPQ5018 + QCN6122 + RTL8367S，256 MiB RAM / 128 MiB NAND）
 > 构建基于 **ImmortalWrt 官方最新稳定版 `v25.12.2`（Linux 6.12）**、且能驱动 **Qualcomm NSS 硬件卸载**的固件工程。
 >
-> ✅ **当前状态（2026-12-25）：本地全量编译通过（`make -j6 V=s` rc=0），已产出 sysupgrade 与 initramfs 镜像，**
-> 静态校验 PASS。细节、镜像 SHA-256 和已知缺口见 **`BUILD-READINESS.md`**，迭代修复记录见 **`BUILD-LOG.md`**。
+> ✅ **当前状态（2026-12-25，build11，按三台 scv1 实机调查修正后）：本地全量编译通过（`make -j6 V=s` rc=0），**
+> 产出 sysupgrade 16,077,083 B（rootfs 11,764,736 B，装在 12 MiB 分区内，余量 818,176 B）和 initramfs，静态校验 PASS。
+> 本版已适配 scv1 GPIO（UART gpio20/21、按键 31/32、LED 19、开关/PHY 复位 29/39）、FIT 同时带
+> `config@mp03.1`（默认）与 `config@mp02.1`，并移除无 USB/定频 CPU 的无用包（252→224 包）。
+> 细节、镜像 SHA-256 和已知缺口见 **`BUILD-READINESS.md`**，迭代修复记录见 **`BUILD-LOG.md`**，
+> 槽位/刷机流程见 **`FLASH-GUIDE.md`**（先 r1 + TTL/kit 验证，master/r2 用各自 ART 的 BDF）。
 > ⏳ 尚未上机：未刷入真机，未验证启动/NSS 实际卸载。**已知限制**：Wi-Fi offload 未编译
 > （`CONFIG_NSS_DRV_WIFIOFFLOAD_ENABLE` 未开，6.12 ath11k 无 `nss_offload` 参数）；RTL8367S 的
 > `tag_rtl8365mb_8021q` / family-D 补丁未回移到 6.12，DSA 交换口预计仍走主机路径。请先按 `BASELINE.md`

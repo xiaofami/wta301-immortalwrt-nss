@@ -64,17 +64,12 @@ fi
 #
 # LEDs.
 #
-# The stock firmware drives all five LEDs from userspace (its dms daemon),
-# so /sys/class/leds never exposed a mapping and the labels in the DTS
-# (green:system / green:lan / green:wan / green:wlan2g / green:wlan5g) are
-# best-effort.  Only the three that do not depend on guessing which port is
-# "WAN" are wired up here; a wrong netdev trigger would blink forever and
-# look like a fault.  green:system is left to the default heartbeat.
+# On the scv1 hardware the stock DT only describes mesh_led_pin=gpio19 and
+# /sys/class/leds is empty (stock userspace drives it directly).  The other
+# LED GPIOs (green:lan / green:wlan2g / green:wlan5g on the S7 board) are
+# not confirmed on scv1, so the DTS exports only green:system and this
+# script must not create netdev triggers for LEDs that do not exist.
 #
-ucidef_set_led_netdev "lan" "LAN" "green:lan" "br-lan" "link tx rx"
-ucidef_set_led_netdev "wlan2g" "WLAN2G" "green:wlan2g" "phy0-ap0" "link tx rx"
-ucidef_set_led_netdev "wlan5g" "WLAN5G" "green:wlan5g" "phy1-ap0" "link tx rx"
-
 board_config_flush
 
 exit 0
